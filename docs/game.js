@@ -187,7 +187,7 @@
   }
   function choose() {
     sceneNo = 0; if (mode !== 'idle') setMode('idle');
-    show('<div class="card wide"><h2>Chọn cặp bò của bạn</h2><p class="sub">Bốn cặp chạy khỏe như nhau. Thắng hay thua là do câu trả lời của bạn.</p><div class="teams">' +
+    show('<div class="card wide"><h2>Chọn cặp bò của bạn</h2><p class="sub">Tám cặp chạy khỏe như nhau. Mỗi vòng có ba cặp khác đua cùng bạn, thắng hay thua là do câu trả lời.</p><div class="teams">' +
       A.TEAMS.map(function (t, i) { return '<button class="team" aria-pressed="false" data-i="' + i + '"><canvas width="430" height="270"></canvas><b>' + (i + 1) + '. ' + t.name + '</b><span>' + t.note + '</span></button>'; }).join('') +
       '</div><div class="row"><button class="btn" id="go" disabled style="opacity:.5">Vào đường đua</button></div></div>');
     document.querySelectorAll('.team').forEach(function (b) {
@@ -205,7 +205,7 @@
   }
   function muteLabel() { return mute ? 'Bật tiếng' : 'Tắt tiếng'; }
   function start() {
-    var R = ROUNDS[me.round], qs = pick(me.grade, R), riv = shuffle(R.rivals), k = 0, others = shuffle([0, 1, 2, 3].filter(function (i) { return i !== me.team; }));
+    var R = ROUNDS[me.round], qs = pick(me.grade, R), riv = shuffle(R.rivals), k = 0, others = shuffle(A.TEAMS.map(function (_, i) { return i; }).filter(function (i) { return i !== me.team; })).slice(0, 3);
     // Đường đua: bò của thí sinh ở làn gần nhất để dễ theo dõi
     var teams = others.map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, target: riv[k++], plan: null }; });
     teams.forEach(function (t) { // lộ trình ngẫu nhiên nhưng luôn kết thúc đúng mức định trước
@@ -216,7 +216,7 @@
     race = { cfg: R, t: teams, qs: qs, i: 0, right: 0, wrong: [], state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true };
     parts = []; mode = 'race';
     show('<div class="hud"><span class="pill">' + R.name + '</span><span class="pill rank" id="rk" hidden></span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2><p class="sub">Chọn đáp án bằng cách chạm, hoặc bấm phím A, B, C, D.</p></div></div>', 'race');
-    layout(); for (var i = 0; i < 4; i++) spr(i);
+    layout(); teams.forEach(function (t) { spr(t.team); });
     on('#mu', function () { mute = !mute; save('mute', mute); $('#mu').textContent = muteLabel(); });
     count(race, ask);
   }
@@ -334,7 +334,7 @@
       R.wait = function () { R.want = 0.75; $('.panel').innerHTML = '<div class="qwrap"><h2>Bạn đã làm xong</h2><p class="sub">Đúng ' + R.right + '/' + CUP.n + ' câu. Chờ các bạn khác về đích.</p></div>'; if (cup.status === 'end') finish(); };
       parts = []; mode = 'race';
       show('<div class="hud"><span class="pill">Siêu cúp khối ' + cup.grade + '</span><span class="pill rank" id="rk" hidden></span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2></div></div>', 'race');
-      layout(); for (var i = 0; i < 4; i++) spr(i);
+      layout(); R.t.forEach(function (t) { spr(t.team); });
       on('#mu', function () { mute = !mute; save('mute', mute); $('#mu').textContent = muteLabel(); });
       count(R, function () { if (watch) board(); else if (R.i < R.qs.length) ask(); else R.wait(); });
     }

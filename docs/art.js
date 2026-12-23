@@ -1,4 +1,4 @@
-/* Tranh vẽ: bốn cặp bò, ba sân đua. Tất cả vẽ bằng canvas, không dùng ảnh ngoài. */
+/* Tranh vẽ: tám cặp bò, ba sân đua. Tất cả vẽ bằng canvas, không dùng ảnh ngoài. */
 (function () {
   'use strict';
   var TAU = Math.PI * 2;
@@ -16,7 +16,20 @@
       collar: '#b0202a', shirt: '#3b3f92', pants: '#5a2430', hat: '#3a3a44', skin: '#9a5c38', flag: '#e3121b', horn: '#4a4038' },
     { name: 'Song Ngưu', note: 'Một trắng một nâu, nài quấn khăn rằn',
       near: ['#b9713f', '#8a4a24', '#522811'], far: ['#f0e8da', '#cfc0a8', '#97866c'],
-      collar: '#c22a3a', shirt: '#1d2a4a', pants: '#141c30', hat: null, scarf: '#c23a45', skin: '#96562f', flag: '#1e9ed8', horn: '#3a2c22' }
+      collar: '#c22a3a', shirt: '#1d2a4a', pants: '#141c30', hat: null, scarf: '#c23a45', skin: '#96562f', flag: '#1e9ed8', horn: '#3a2c22' },
+    // Bốn cặp thêm cho đa dạng màu sắc, có khăn phủ lưng và tua hoa
+    { name: 'Hắc Ngưu', note: 'Cặp bò đen tuyền, khăn vàng, nài áo đỏ',
+      near: ['#4a4650', '#2b2830', '#121015'], far: ['#3b3841', '#221f27', '#0d0b10'],
+      collar: '#f2b632', shirt: '#d8232a', pants: '#1c1c28', hat: '#f2b632', skin: '#a0603a', flag: '#f2b632', horn: '#e6d9bd', cloth: '#f2b632', trim: '#d8232a', eye: '#f7d774' },
+    { name: 'Kim Ngưu', note: 'Cặp bò vàng óng, khăn tím, nài áo tím',
+      near: ['#f6cb62', '#dc9f2e', '#a56c14'], far: ['#e8b548', '#c08422', '#86550e'],
+      collar: '#7a2f9a', shirt: '#7a2f9a', pants: '#2a1c3c', hat: '#f4f1e8', skin: '#a8673f', flag: '#9a3fc0', horn: '#4a3320', cloth: '#7a2f9a', trim: '#ffe48a' },
+    { name: 'Hoa Ngưu', note: 'Cặp bò đốm đen trắng, khăn hồng, nài áo xanh lá',
+      near: ['#ffffff', '#e4e3df', '#a9a8a2'], far: ['#f0efeb', '#cdccc6', '#92918b'], spots: '#2b2422',
+      collar: '#e0448c', shirt: '#1f9a55', pants: '#1c2f28', hat: '#e0448c', skin: '#96562f', flag: '#f0509a', horn: '#4a4038', cloth: '#e84f96', trim: '#fff3cf' },
+    { name: 'Thanh Ngưu', note: 'Cặp bò xám xanh, khăn cam, nài áo cam',
+      near: ['#a9bccb', '#7f96a9', '#51677a'], far: ['#90a5b6', '#6a8194', '#435768'],
+      collar: '#f07c1e', shirt: '#f07c1e', pants: '#1f3a4a', hat: '#157a8a', skin: '#9a5c38', flag: '#12a0a0', horn: '#2f3a44', cloth: '#f07c1e', trim: '#0f7f86' }
   ];
 
   function leg(c, hx, hy, up, low, l1, l2, w, col, hind) {
@@ -96,6 +109,10 @@
     c.closePath(); c.fill();
     // khối cơ, sườn
     c.save(); c.clip();
+    if (t.spots) {
+      c.fillStyle = t.spots;
+      [[-64, -92, 21, 15, 0.4], [-22, -72, 24, 14, -0.3], [26, -106, 17, 21, 0.3], [70, -88, 13, 20, -0.4], [-52, -54, 13, 8, 0], [36, -62, 12, 10, 0.5], [2, -101, 9, 6, 0]].forEach(function (m) { c.beginPath(); c.ellipse(m[0], m[1], m[2], m[3], m[4], 0, TAU); c.fill(); });
+    }
     c.globalAlpha = 0.5; c.fillStyle = pal[1];
     c.beginPath(); c.ellipse(-60, -66, 24, 30, 0.2, 0, TAU); c.fill();
     c.beginPath(); c.ellipse(45, -66, 19, 32, 0.15, 0, TAU); c.fill();
@@ -106,6 +123,12 @@
     c.globalAlpha = 0.4; c.fillStyle = '#fff';
     c.beginPath(); c.ellipse(-30, -106, 46, 5, 0.03, 0, TAU); c.fill();
     c.restore();
+    if (t.cloth) { // khăn phủ lưng viền tua
+      c.fillStyle = t.cloth; c.beginPath(); c.moveTo(-50, -111); c.quadraticCurveTo(-20, -112, 8, -106); c.lineTo(11, -74); c.quadraticCurveTo(-20, -68, -53, -76); c.closePath(); c.fill();
+      c.strokeStyle = t.trim; c.lineWidth = 4; c.beginPath(); c.moveTo(-52, -80); c.quadraticCurveTo(-20, -72, 11, -78); c.stroke();
+      c.fillStyle = t.trim; for (i = 0; i < 9; i++) { c.beginPath(); c.arc(-50 + i * 7.4, -72 + Math.sin(i / 8 * Math.PI) * 3.4, 2.6, 0, TAU); c.fill(); }
+      c.beginPath(); for (i = 0; i < 10; i++) { var sa = -Math.PI / 2 + i * Math.PI / 5, sr = i % 2 ? 4 : 9.5; c.lineTo(-21 + Math.cos(sa) * sr, -92 + Math.sin(sa) * sr); } c.closePath(); c.fill();
+    }
     // bùn bắn trên bụng
     c.fillStyle = 'rgba(92,64,44,.45)';
     [[-50, -56, 5], [-38, -51, 3], [20, -50, 4], [34, -54, 3], [60, -52, 4], [-70, -62, 3], [2, -50, 3]].forEach(function (m) {
@@ -135,6 +158,11 @@
     c.fillStyle = '#c98f7c'; c.beginPath(); c.ellipse(-15, -6, 8, 3, 0.1, 0, TAU); c.fill();
     // sừng gần
     horn(c, 1, -14, t.horn, 1);
+    if (t.cloth) { // tua hoa trên trán
+      [[-3, -17, t.cloth], [5, -21, t.trim], [13, -17, t.cloth]].forEach(function (m) { c.fillStyle = m[2]; c.beginPath(); c.arc(m[0], m[1], 5, 0, TAU); c.fill(); });
+    }
+    if (t.spots) { c.fillStyle = t.spots; c.beginPath(); c.ellipse(17, 3, 9, 8, 0.5, 0, TAU); c.fill(); }
+    if (t.spots || t.eye) { c.fillStyle = t.eye || '#fff'; c.beginPath(); c.ellipse(18, 3, 4.6, 5, 0.4, 0, TAU); c.fill(); c.fillStyle = '#1a100b'; c.beginPath(); c.arc(18.6, 3, 2.8, 0, TAU); c.fill(); }
     // dây mũi
     c.strokeStyle = t.collar; c.lineWidth = 3; c.beginPath(); c.moveTo(30, 6); c.quadraticCurveTo(26, 22, 21, 31); c.stroke();
     c.beginPath(); c.moveTo(26, 19); c.lineTo(0, 6); c.stroke();
