@@ -18,8 +18,8 @@
     return fetch(API + '?a=questions').then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) throw new Error(d.error); bank = B.merge(B.parseRows(d.rows)); counts(); });
   }
   function open() {
-    $('#slog').hidden = true; $('#app').hidden = false; $('#sres').hidden = !API;
-    loadBank().catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); if (API) loadResults();
+    $('#slog').hidden = true; $('#app').hidden = false; 
+    loadBank().catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
   }
 
   $('#lf').onsubmit = function (ev) { ev.preventDefault(); pw = $('#pw').value; $('#le').textContent = 'Đang kiểm tra…'; post({ a: 'login' }).then(function () { $('#le').textContent = ''; open(); }).catch(function (e) { $('#le').textContent = e.message; }); };
@@ -63,10 +63,45 @@
     }).catch(function (e) { b.disabled = false; se.textContent = 'Chưa lưu được. ' + e.message; });
   }
 
+  var OFF = 'Kết quả sẽ hiện ở đây sau khi nối Google Sheet.';
+  /* ---- bảng xếp hạng theo khối ---- */
+  var grade = 0, STAGE = ['Chưa qua sơ loại', 'Vào bán kết', 'Vào chung kết', 'Vô địch'], RN = { 'Sơ loại': 1, 'Bán kết': 2, 'Chung kết': 3 };
+  function board(g) {
+    var P = {};
+    results.forEach(function (r) {
+      var rd = RN[r[5]]; if (+r[3] !== g || !rd) return;
+      var k = r[1].normalize('NFC').trim().toLowerCase() + '|' + r[2], p = P[k] || (P[k] = { name: r[1], cls: r[2], best: {}, stage: 0 });
+      var right = +r[6] || 0, sec = +r[10] || 0, b = p.best[rd];
+      if (r[9] === 'Đạt' && rd > p.stage) { p.stage = rd; }
+      if (!b || right > b.right || (right === b.right && sec < b.sec)) p.best[rd] = { right: right, sec: sec, team: r[4] };
+    });
+    var l = Object.keys(P).map(function (k) {
+      var p = P[k]; p.right = 0; p.sec = 0; [1, 2, 3].forEach(function (i) { var b = p.best[i]; if (b) { p.right += b.right; p.sec += b.sec; p.team = b.team; } }); return p;
+    }).sort(function (a, b) { return b.stage - a.stage || b.right - a.right || a.sec - b.sec || a.name.localeCompare(b.name, 'vi'); });
+    l.forEach(function (p, i) { var q = l[i - 1]; p.no = q && q.stage === p.stage && q.right === p.right && q.sec === p.sec ? q.no : i + 1; });
+    return l;
+  }
+  function time(s) { return Math.floor(s / 60) + ' phút ' + s % 60 + ' giây'; }
+  function drawRank() {
+    if (!grade) { grade = 6; for (var i = 6; i <= 12; i++) if (board(i).length) { grade = i; break; } }
+    $('#gr').innerHTML = [6, 7, 8, 9, 10, 11, 12].map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + (g === grade) + '">Khối ' + g + '</button>'; }).join('');
+    document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
+    var l = board(grade), E = $('#rank'); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
+    if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>'; return; }
+    E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', đúng ' + p.right + '/35 câu</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
+      '<div class="scroll"><table><tr><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Câu đúng</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/35</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
+    E.querySelectorAll('canvas').forEach(function (cv) {
+      var t = Art.TEAMS.findIndex(function (x) { return x.name === cv.dataset.t; }), c = cv.getContext('2d'); if (t < 0) t = 0;
+      c.translate(342, cv.height - 18); c.scale(1.36, 1.36); Art.team(c, t, 1, { still: true, num: String(t + 1), wreath: !!cv.dataset.w });
+    });
+  }
+  $('#rr').onclick = function () { if (API) loadResults(); };
+  $('#rx').onclick = function () { dl(Xlsx.write('Khoi ' + grade, [['Hạng', 'Họ tên', 'Lớp', 'Thành tích', 'Tổng câu đúng', 'Thời gian (giây)']].concat(board(grade).map(function (p) { return [p.no, p.name, p.cls, STAGE[p.stage], p.right, p.sec]; })), [8, 28, 10, 20, 15, 17]), 'xep-hang-khoi-' + grade + '.xlsx'); };
+
   var RH = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây'];
   function shown() { var f = $('#fc').value; return results.filter(function (r) { return !f || r[2] === f; }).slice().reverse(); }
   function drawR() { var l = shown(); $('#res').innerHTML = l.length ? '<table><tr>' + RH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p>Chưa có lượt chơi nào.</p>'; }
-  function loadResults() { $('#res').innerHTML = '<p>Đang tải…</p>'; post({ a: 'results' }).then(function (d) { results = d.rows; var v = $('#fc').value; $('#fc').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(results.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#fc').value = v; drawR(); }).catch(function (e) { $('#res').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }); }
+  function loadResults() { $('#res').innerHTML = '<p>Đang tải…</p>'; post({ a: 'results' }).then(function (d) { results = d.rows; var v = $('#fc').value; $('#fc').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(results.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#fc').value = v; drawR(); drawRank(); }).catch(function (e) { $('#res').innerHTML = $('#rank').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }); }
   $('#lr').onclick = loadResults; $('#fc').onchange = drawR;
   $('#xr').onclick = function () { dl(Xlsx.write('KetQua', [RH].concat(shown()), [18, 26, 9, 8, 14, 12, 13, 13, 8, 12, 10]), 'ket-qua-dua-bo.xlsx'); };
 
@@ -85,5 +120,5 @@
   };
   $('#pr').onclick = function () { if (!$('#qrs').children.length) $('#mk').click(); if ($('#qrs').children.length) window.print(); };
 
-  if (API) { $('#conn').hidden = true; $('#slog').hidden = false; } else { $('#conn').innerHTML = '<strong>Chưa kết nối Google Sheet.</strong> Thầy có thể xem câu hỏi, kiểm tra file và tạo mã QR. Lưu câu hỏi và xem kết quả sẽ dùng được sau khi dán link vào config.js.'; open(); }
+  if (API) { $('#conn').hidden = true; $('#slog').hidden = false; } else { $('#conn').innerHTML = '<strong>Chưa kết nối Google Sheet.</strong> Thầy có thể xem câu hỏi, kiểm tra file và tạo mã QR. Lưu câu hỏi, xem kết quả và bảng xếp hạng sẽ dùng được sau khi nối.'; open(); }
 })();

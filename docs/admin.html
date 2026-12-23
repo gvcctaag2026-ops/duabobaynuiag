@@ -3,47 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quản trị Đua bò Tiếng Anh</title>
+<title>Bay Nui Ox Racing Festival</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 <style>
-body{overflow:auto;background:#f6ead0}
-main{max-width:1000px;margin:0 auto;padding:22px 16px 60px}
-section{background:#fffaf0;border-radius:16px;padding:20px;margin-top:18px}
-h2{font-size:22px}section p{margin-top:6px;max-width:70ch}
-table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{white-space:nowrap}.scroll{overflow:auto;margin-top:14px;max-height:460px}.scroll th{position:sticky;top:0;background:#fffaf0}
+body{overflow:auto;background:#24452c}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(20,34,52,.30),rgba(24,40,22,.10) 45%,rgba(20,34,18,.45)),url(img/nen-bay-nui.jpg) center 35%/cover}
+main{max-width:1120px;margin:0 auto;padding:0 16px 60px}
+header{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;align-items:center;padding:44px 0 34px}
+header h1{color:#fff;font-size:clamp(36px,5.4vw,62px);line-height:1.08;text-shadow:0 2px 0 rgba(60,10,16,.55),0 6px 26px rgba(10,20,30,.55)}
+header p{color:#fff;font-size:18px;font-weight:700;margin-top:14px;text-shadow:0 1px 10px rgba(10,20,30,.8)}
+header img{width:100%;height:auto;display:block;aspect-ratio:73/50;object-fit:cover;object-position:50% 60%;border-radius:20px;border:6px solid var(--paper);box-shadow:0 18px 44px rgba(10,20,10,.5)}
+nav{position:sticky;top:10px;z-index:5;display:flex;gap:6px;overflow-x:auto;background:var(--deep);padding:7px;border-radius:16px;box-shadow:0 8px 24px rgba(10,20,10,.4)}
+nav a{flex:1 0 auto;text-align:center;color:#fff;text-decoration:none;font-weight:700;padding:10px 16px;border-radius:11px;min-height:44px}
+nav a:hover{background:var(--red)}nav a:focus-visible{outline-color:#fff;outline-offset:-3px}
+section{background:var(--paper);border-radius:20px;padding:24px;margin-top:20px;box-shadow:0 12px 34px rgba(10,20,10,.32);scroll-margin-top:80px}
+h2{font-size:26px;color:var(--red)}section p{margin-top:6px;max-width:70ch}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{white-space:nowrap}.scroll{overflow:auto;margin-top:14px;max-height:480px}.scroll th{position:sticky;top:0;background:var(--paper)}
 select,input[type=password],input[type=file]{min-height:46px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;font:inherit;max-width:100%}
-.low{color:var(--red);font-weight:700}.bad{color:var(--red)}.good{color:var(--green);font-weight:700}
+.bad{color:var(--red)}.good{color:var(--green);font-weight:700}
 .note{background:#fbe9c6;padding:12px 14px;border-radius:12px;margin-top:14px}
+#conn{margin-top:20px;box-shadow:0 8px 24px rgba(10,20,10,.3)}
 .mode{display:flex;gap:10px;font-weight:500;margin:8px 0;align-items:flex-start}.mode input{width:20px;height:20px;margin-top:2px;flex:none}
+.grades{display:flex;gap:8px;overflow-x:auto;margin-top:16px;padding:3px}
+.grades button{flex:1 0 auto;min-height:46px;padding:6px 18px;border:0;border-radius:12px;background:#f4dfb3;font-weight:700}
+.grades button[aria-pressed=true]{background:var(--red);color:#fff}
+.top{display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:14px;align-items:end;margin-top:22px}
+.top>div{text-align:center;min-width:0}
+.top canvas{width:100%;max-width:300px;display:block;margin:0 auto -8px}
+.step{border-radius:14px 14px 0 0;padding:12px 10px 16px;color:var(--ink);background:#d9d6cb;overflow-wrap:anywhere}
+.p1 .step{background:var(--gold);min-height:172px}.p2 .step{min-height:152px}.p3 .step{background:#dda673;min-height:134px}
+#rank td:nth-child(2){min-width:140px}
+.step b{display:block;font:400 32px/1.1 "Paytone One",sans-serif}.step strong{display:block;font-size:18px;line-height:1.3;margin-top:4px}.step span{display:block;font-size:14.5px;line-height:1.45}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#f4dfb3;font-weight:700;font-size:13.5px;white-space:nowrap}.tag.s3{background:var(--red);color:#fff}
 .qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:16px}
 .qr{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px;text-align:center}
 .qr canvas{width:100%;max-width:220px;image-rendering:pixelated}.qr b{display:block;font:400 20px "Paytone One"}.qr small{display:block;overflow-wrap:anywhere;color:var(--mute)}
 .qr .btn{margin-top:10px;min-height:44px;font-size:15px}
 .row .btn{flex:0 1 auto}
-@media print{body{background:#fff}main>*:not(#sqr),#sqr>*:not(.qrs),.qr .btn{display:none!important}#sqr{padding:0}.qr{break-inside:avoid}.qrs{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){header{grid-template-columns:1fr;gap:20px;padding:26px 0 22px}section{padding:18px 14px}.top{gap:6px}.step{padding-inline:5px}.step strong{font-size:15px}.step span{font-size:13px}.step b{font-size:25px}.p1 .step{min-height:212px}.p2 .step{min-height:192px}.p3 .step{min-height:176px}}
+@media print{body,body::before{background:#fff}main>*:not(#app),#app>*:not(#sqr),#sqr>*:not(.qrs),.qr .btn{display:none!important}#sqr{padding:0;box-shadow:none}.qr{break-inside:avoid}.qrs{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <main>
-<h1 class="brand">Quản trị Đua bò</h1>
+<header><div><h1>The Bay Nui Ox Racing Festival</h1><p>Trang quản trị game Đua bò Tiếng Anh, lớp 6 đến 12</p></div><img src="img/dua-bo.jpg" width="730" height="580" alt="Hai đôi bò số 39 và 40 đua qua ruộng nước trước đông đảo khán giả"></header>
 <div id="conn" class="note"></div>
 <section id="slog" hidden><h2>Đăng nhập</h2><form id="lf"><label for="pw">Mật khẩu admin</label><input type="password" id="pw" autocomplete="current-password"> <button class="btn">Đăng nhập</button></form><p class="err" id="le" role="alert"></p></section>
 <div id="app" hidden>
-<section><h2>Câu hỏi đang dùng</h2><p>Mỗi lần chơi cần 10 câu sơ loại, 10 câu bán kết và 15 câu chung kết. Càng nhiều câu thì học sinh đấu lại càng ít gặp câu cũ.</p><div class="scroll" id="cnt"></div>
+<nav aria-label="Các mục"><a href="#srank">Bảng xếp hạng</a><a href="#sres">Kết quả</a><a href="#sq">Câu hỏi</a><a href="#sup">Tải câu hỏi lên</a><a href="#sqr">Mã QR</a></nav>
+<section id="srank"><h2>Bảng xếp hạng theo khối</h2><p>Xếp theo vòng cao nhất đã vượt qua, rồi đến tổng số câu đúng, rồi đến thời gian ngắn hơn. Mỗi vòng tính lượt tốt nhất của học sinh.</p><div class="grades" id="gr" role="group" aria-label="Chọn khối"></div><div id="rank"></div><div class="row"><button class="btn alt" id="rr">Cập nhật bảng</button><button class="btn alt" id="rx">Tải bảng xếp hạng (Excel)</button></div></section>
+<section id="sres"><h2>Kết quả học sinh</h2><div class="row"><button class="btn alt" id="lr">Tải lại kết quả</button><select id="fc" aria-label="Lọc theo lớp"><option value="">Tất cả các lớp</option></select><button class="btn alt" id="xr">Tải kết quả (Excel)</button></div><div class="scroll" id="res"></div></section>
+<section id="sq"><h2>Câu hỏi đang dùng</h2><p>Mỗi lần chơi cần 10 câu sơ loại, 10 câu bán kết và 15 câu chung kết. Càng nhiều câu thì học sinh đấu lại càng ít gặp câu cũ.</p><div class="scroll" id="cnt"></div>
 <div class="row"><button class="btn alt" id="exp">Tải toàn bộ câu hỏi (Excel)</button></div></section>
-<section><h2>Tải câu hỏi lên</h2><p>Tải file mẫu, mỗi dòng điền một câu, lưu lại rồi chọn file ở đây. Game chỉ lưu sau khi thầy xem trước và bấm Lưu.</p>
+<section id="sup"><h2>Tải câu hỏi lên</h2><p>Tải file mẫu, mỗi dòng điền một câu, lưu lại rồi chọn file ở đây. Game chỉ lưu sau khi thầy xem trước và bấm Lưu.</p>
 <div class="row"><a class="btn alt" href="mau-cau-hoi.xlsx" download>Tải file Excel mẫu</a></div>
 <label for="file">Chọn file .xlsx</label><input type="file" id="file" accept=".xlsx"><div id="prev"></div></section>
-<section id="sres"><h2>Kết quả học sinh</h2><div class="row"><button class="btn alt" id="lr">Tải lại kết quả</button><select id="fc" aria-label="Lọc theo lớp"><option value="">Tất cả các lớp</option></select><button class="btn alt" id="xr">Tải kết quả (Excel)</button></div><div class="scroll" id="res"></div></section>
 <section id="sqr"><h2>Mã QR cho học sinh</h2><p>Mã chung mở màn hình nhập tên và lớp. Mã của từng lớp điền sẵn lớp, học sinh chỉ nhập tên.</p>
 <label for="base">Địa chỉ game</label><input type="text" id="base"><label for="cls">Các lớp, cách nhau bằng dấu phẩy</label><input type="text" id="cls" placeholder="10A1, 10A2, 11A1">
 <div class="row"><button class="btn" id="mk">Tạo mã QR</button><button class="btn alt" id="pr">In mã QR</button></div><p id="qe" class="err"></p><div class="qrs" id="qrs"></div></section>
 </div>
 </main>
-<script src="config.js"></script><script src="questions.js"></script><script src="bank.js"></script><script src="xlsx-lite.js"></script><script src="vendor/qrcode.js"></script><script src="admin.js"></script>
+<script src="config.js"></script><script src="questions.js"></script><script src="bank.js"></script><script src="art.js"></script><script src="xlsx-lite.js"></script><script src="vendor/qrcode.js"></script><script src="admin.js"></script>
 </body>
 </html>
