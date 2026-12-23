@@ -1,10 +1,14 @@
-/* Âm thanh: tổng hợp trực tiếp, không cần file. Lời hô dùng giọng tiếng Anh có sẵn trong máy. */
+/* Âm thanh: tiếng hiệu tổng hợp trực tiếp. Lời hô là file thu sẵn trong cheer/ nên máy nào cũng nghe được;
+   giọng đọc có sẵn trong máy chỉ dùng khi chưa tải được file. */
 (function () {
   'use strict';
-  var ac = null, noise = null, mute = false, bed = null, voice = null, primed = false, lastSaid = {};
+  var ac = null, noise = null, mute = false, bed = null, voice = null, primed = false, lastSaid = {}, raw = {}, clip = {}, said = null, quiet = 0;
+  // iPhone: vẫn phát tiếng khi máy đang gạt nút im lặng
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
   function wake() {
     if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var d = noise.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (e) { } }
-    if (ac && ac.state === 'suspended') ac.resume();
+    if (ac && ac.state !== 'running') { var p = ac.resume(); if (p && p.catch) p.catch(function () { }); }
+    decode();
     // iPhone chỉ cho đọc sau khi người chơi đã chạm màn hình
     if (!primed && window.speechSynthesis) { primed = true; try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { } }
   }
@@ -26,7 +30,7 @@
   function crowd(v) {
     if (!ac) return;
     if (!bed) { var b = ac.createBufferSource(), q = ac.createBiquadFilter(); bed = ac.createGain(); b.buffer = noise; b.loop = true; q.type = 'bandpass'; q.frequency.value = 850; q.Q.value = 0.6; bed.gain.value = 0.0001; b.connect(q).connect(bed).connect(ac.destination); b.start(); }
-    bed.gain.setTargetAtTime(mute ? 0 : v * 0.06, ac.currentTime, 0.35);
+    bed.gain.setTargetAtTime(mute ? 0 : v * (ac.currentTime < quiet ? 0.02 : 0.06), ac.currentTime, 0.35);
   }
 
   var SAY = {
@@ -37,6 +41,22 @@
     near: ["Give it all you've got!", "You're almost at the finish line!"],
     here: ['Here they come!'], race: ['What an exciting race!'], champ: ['Congratulations to the winning team!']
   };
+  function file(s) { return 'cheer/' + s.toLowerCase().replace(/'/g, '').replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '') + '.mp3'; }
+  // Tải trước mọi lời hô, giải mã khi người chơi đã chạm màn hình
+  Object.keys(SAY).forEach(function (k) {
+    SAY[k].forEach(function (s) { fetch(file(s)).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { raw[s] = b; decode(); }).catch(function () { }); });
+  });
+  function decode() {
+    if (!ac) return;
+    Object.keys(raw).forEach(function (s) { var b = raw[s]; delete raw[s]; ac.decodeAudioData(b, function (x) { clip[s] = x; }, function () { }); });
+  }
+  function hush() { if (said) { try { said.stop(); } catch (e) { } said = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
+  function play(s) {
+    if (!ac || ac.state !== 'running' || !clip[s]) return false;
+    hush(); var b = ac.createBufferSource(); b.buffer = clip[s]; b.connect(ac.destination); b.start(); said = b;
+    quiet = ac.currentTime + clip[s].duration; // hạ tiếng khán giả trong lúc hô để nghe rõ lời
+    return true;
+  }
   function pickVoice() {
     var l = window.speechSynthesis ? speechSynthesis.getVoices().filter(function (v) { return /^en[-_]/i.test(v.lang); }) : [];
     voice = l.filter(function (v) { return /US|GB/i.test(v.lang) && v.localService; })[0] || l[0] || null;
@@ -45,10 +65,10 @@
   // Trả về câu hô để hiện chữ. Không lặp lại câu vừa hô cùng loại.
   function shout(kind) {
     var l = SAY[kind], c = l.length > 1 ? l.filter(function (x) { return x !== lastSaid[kind]; }) : l, s = c[Math.random() * c.length | 0]; lastSaid[kind] = s;
-    if (!mute && window.speechSynthesis) {
+    if (!mute && !play(s) && window.speechSynthesis) {
       try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(s); u.lang = 'en-US'; if (!voice) pickVoice(); if (voice) { u.voice = voice; u.lang = voice.lang; } u.rate = 1.12; u.pitch = 1.25; u.volume = 1; window.__utter = u; speechSynthesis.speak(u); } catch (e) { }
     }
     return s;
   }
-  window.Sound = { S: S, wake: wake, crowd: crowd, shout: shout, SAY: SAY, get mute() { return mute; }, set mute(v) { mute = !!v; if (mute && window.speechSynthesis) speechSynthesis.cancel(); if (bed && mute) bed.gain.setTargetAtTime(0, ac.currentTime, 0.05); } };
+  window.Sound = { S: S, wake: wake, crowd: crowd, shout: shout, SAY: SAY, get mute() { return mute; }, set mute(v) { mute = !!v; if (mute) hush(); if (bed && mute) bed.gain.setTargetAtTime(0, ac.currentTime, 0.05); } };
 })();

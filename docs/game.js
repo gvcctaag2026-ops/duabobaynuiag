@@ -325,7 +325,7 @@
     parts = []; mode = 'race';
     show('<div class="hud"><span class="pill">' + R.name + '</span><span class="pill rank" id="rk" hidden></span><span class="pill" id="sc">0 điểm</span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="cry" id="cry" aria-hidden="true"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2><p class="sub">Chọn đáp án bằng cách chạm, hoặc bấm phím A, B, C, D.</p></div></div>', 'race');
     layout(); teams.forEach(function (t) { spr(t.team); }); if (R.fx === 'fall' || race.aid.x2) { spr(me.team, true); manImg(me.team); }
-    on('#mu', function () { Snd.mute = !Snd.mute; save('mute', Snd.mute); $('#mu').textContent = muteLabel(); });
+    on('#mu', function () { Snd.mute = !Snd.mute; save('mute', Snd.mute); $('#mu').textContent = muteLabel(); if (!Snd.mute) Snd.shout('run'); });
     count(race, approach);
   }
   // Lộ trình của đối thủ: ngẫu nhiên từng câu, có câu bị chậm, nhưng tổng luôn bằng mức định trước
@@ -496,7 +496,7 @@
       parts = []; mode = 'race';
       show('<div class="hud"><span class="pill">Siêu cúp khối ' + cup.grade + '</span><span class="pill rank" id="rk" hidden></span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2></div></div>', 'race');
       layout(); R.t.forEach(function (t) { spr(t.team); });
-      on('#mu', function () { Snd.mute = !Snd.mute; save('mute', Snd.mute); $('#mu').textContent = muteLabel(); });
+      on('#mu', function () { Snd.mute = !Snd.mute; save('mute', Snd.mute); $('#mu').textContent = muteLabel(); if (!Snd.mute) Snd.shout('run'); });
       count(R, function () { if (watch) board(); else if (R.i < R.qs.length) approach(); else R.wait(); });
     }
     var busy = false;
