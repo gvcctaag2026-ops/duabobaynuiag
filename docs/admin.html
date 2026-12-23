@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản trị Đua bò Tiếng Anh</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<style>
+body{overflow:auto;background:#f6ead0}
+main{max-width:1000px;margin:0 auto;padding:22px 16px 60px}
+section{background:#fffaf0;border-radius:16px;padding:20px;margin-top:18px}
+h2{font-size:22px}section p{margin-top:6px;max-width:70ch}
+table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{white-space:nowrap}.scroll{overflow:auto;margin-top:14px;max-height:460px}.scroll th{position:sticky;top:0;background:#fffaf0}
+select,input[type=password],input[type=file]{min-height:46px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;font:inherit;max-width:100%}
+.low{color:var(--red);font-weight:700}.bad{color:var(--red)}.good{color:var(--green);font-weight:700}
+.note{background:#fbe9c6;padding:12px 14px;border-radius:12px;margin-top:14px}
+.mode{display:flex;gap:10px;font-weight:500;margin:8px 0;align-items:flex-start}.mode input{width:20px;height:20px;margin-top:2px;flex:none}
+.qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:16px}
+.qr{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+.qr canvas{width:100%;max-width:220px;image-rendering:pixelated}.qr b{display:block;font:400 20px "Paytone One"}.qr small{display:block;overflow-wrap:anywhere;color:var(--mute)}
+.qr .btn{margin-top:10px;min-height:44px;font-size:15px}
+.row .btn{flex:0 1 auto}
+@media print{body{background:#fff}main>*:not(#sqr),#sqr>*:not(.qrs),.qr .btn{display:none!important}#sqr{padding:0}.qr{break-inside:avoid}.qrs{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1 class="brand">Quản trị Đua bò</h1>
+<div id="conn" class="note"></div>
+<section id="slog" hidden><h2>Đăng nhập</h2><form id="lf"><label for="pw">Mật khẩu admin</label><input type="password" id="pw" autocomplete="current-password"> <button class="btn">Đăng nhập</button></form><p class="err" id="le" role="alert"></p></section>
+<div id="app" hidden>
+<section><h2>Câu hỏi đang dùng</h2><p>Mỗi lần chơi cần 10 câu sơ loại, 10 câu bán kết và 15 câu chung kết. Càng nhiều câu thì học sinh đấu lại càng ít gặp câu cũ.</p><div class="scroll" id="cnt"></div>
+<div class="row"><button class="btn alt" id="exp">Tải toàn bộ câu hỏi (Excel)</button></div></section>
+<section><h2>Tải câu hỏi lên</h2><p>Tải file mẫu, mỗi dòng điền một câu, lưu lại rồi chọn file ở đây. Game chỉ lưu sau khi thầy xem trước và bấm Lưu.</p>
+<div class="row"><a class="btn alt" href="mau-cau-hoi.xlsx" download>Tải file Excel mẫu</a></div>
+<label for="file">Chọn file .xlsx</label><input type="file" id="file" accept=".xlsx"><div id="prev"></div></section>
+<section id="sres"><h2>Kết quả học sinh</h2><div class="row"><button class="btn alt" id="lr">Tải lại kết quả</button><select id="fc" aria-label="Lọc theo lớp"><option value="">Tất cả các lớp</option></select><button class="btn alt" id="xr">Tải kết quả (Excel)</button></div><div class="scroll" id="res"></div></section>
+<section id="sqr"><h2>Mã QR cho học sinh</h2><p>Mã chung mở màn hình nhập tên và lớp. Mã của từng lớp điền sẵn lớp, học sinh chỉ nhập tên.</p>
+<label for="base">Địa chỉ game</label><input type="text" id="base"><label for="cls">Các lớp, cách nhau bằng dấu phẩy</label><input type="text" id="cls" placeholder="10A1, 10A2, 11A1">
+<div class="row"><button class="btn" id="mk">Tạo mã QR</button><button class="btn alt" id="pr">In mã QR</button></div><p id="qe" class="err"></p><div class="qrs" id="qrs"></div></section>
+</div>
+</main>
+<script src="config.js"></script><script src="questions.js"></script><script src="bank.js"></script><script src="xlsx-lite.js"></script><script src="vendor/qrcode.js"></script><script src="admin.js"></script>
+</body>
+</html>
