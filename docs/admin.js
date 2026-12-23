@@ -1,77 +1,90 @@
 (function () {
   'use strict';
-  var B = window.Bank, $ = function (s) { return document.querySelector(s); }, API = window.API_URL, pw = '', bank = [], results = [], HEAD = ['Lớp', 'Vòng', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
+  var B = window.Bank, $ = function (s) { return document.querySelector(s); }, API = window.API_URL, pw = '', bank = [], practice = [], accs = [], results = [], HEAD = ['Lớp', 'Vòng', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function post(o) { o.pw = pw; return fetch(API, { method: 'POST', body: JSON.stringify(o) }).then(function (r) { return r.json(); }, function () { throw new Error('Không kết nối được với Google Sheet. Kiểm tra mạng hoặc link /exec trong config.js.'); }).then(function (d) { if (!d.ok) throw new Error(d.error || 'Có lỗi ở máy chủ.'); return d; }); }
   function dl(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }
   // Vị trí đáp án đúng trải đều A-D, cố định theo nội dung câu
-  function toRow(x) { var i = parseInt(B.id(x), 36) % 4, o = x.o.slice(1); o.splice(i, 0, x.o[0]); return [String(x.g), B.ROUND[x.r], x.q].concat(o, ['ABCD'[i], x.e]); }
+  function toRow(x) { return row(x, B.ROUND); }
+  function toRowP(x) { return row(x, B.LEVEL); }
+  function row(x, names) { var i = parseInt(B.id(x), 36) % 4, o = x.o.slice(1); o.splice(i, 0, x.o[0]); return [String(x.g), names[x.r], x.q].concat(o, ['ABCD'[i], x.e]); }
   function sorted(l) { return l.map(function (x, i) { return [x, i]; }).sort(function (a, b) { return a[0].g - b[0].g || a[0].r - b[0].r || a[1] - b[1]; }).map(function (a) { return a[0]; }); }
 
-  function counts() {
-    var c = B.count(bank), h = '<table><tr><th>Lớp</th><th>Sơ loại</th><th>Bán kết</th><th>Chung kết</th><th>Tổng</th></tr>';
+  function table(list, names) {
+    var c = B.count(list), h = '<table><tr><th>Lớp</th>' + [1, 2, 3].map(function (r) { return '<th>' + names[r] + '</th>'; }).join('') + '<th>Tổng</th></tr>';
     for (var g = 6; g <= 12; g++) { var a = [1, 2, 3].map(function (r) { return c[g + '-' + r] || 0; }); h += '<tr><td>' + g + '</td>' + a.map(function (n) { return '<td>' + n + '</td>'; }).join('') + '<td>' + (a[0] + a[1] + a[2]) + '</td></tr>'; }
-    $('#cnt').innerHTML = h + '</table>';
+    return h + '</table>';
   }
+  function counts() { $('#cnt').innerHTML = table(bank, B.ROUND); $('#cntp').innerHTML = table(practice, B.LEVEL); }
+  function getRows(a) { return fetch(API + '?a=' + a).then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) throw new Error(d.error); return d.rows || []; }); }
+  var fresh = false; // máy chủ đã có phần tài khoản và ngân hàng ôn tập
   function loadBank() {
-    if (!API) { bank = B.builtin(); counts(); return Promise.resolve(); }
-    return fetch(API + '?a=questions').then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) throw new Error(d.error); bank = B.merge(B.parseRows(d.rows)); counts(); });
+    if (!API) { bank = B.builtin(); practice = B.builtin('p'); counts(); return Promise.resolve(); }
+    return Promise.all([getRows('questions'), fresh ? getRows('practice') : []]).then(function (l) { bank = B.merge(B.parseRows(l[0])); practice = B.merge(B.parseRows(l[1], 'p'), 'p'); counts(); });
   }
   function open() {
-    $('#slog').hidden = true; $('#app').hidden = false; 
-    loadBank().catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
+    $('#slog').hidden = true; $('#app').hidden = false;
+    (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; }) : Promise.resolve()).then(function () {
+      if (API && !fresh) { $('#conn').hidden = false; $('#conn').innerHTML = '<strong>Google Sheet đang chạy Code.gs cũ.</strong> Tài khoản và tiền của học sinh đang lưu tạm trên từng máy. Thầy dán Code.gs mới vào Apps Script, rồi vào Triển khai, Quản lý các tùy chọn triển khai, bấm bút chì, chọn Phiên bản mới.'; }
+      loadAcc(); return loadBank();
+    }).catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
   }
 
   $('#lf').onsubmit = function (ev) { ev.preventDefault(); pw = $('#pw').value; $('#le').textContent = 'Đang kiểm tra…'; post({ a: 'login' }).then(function () { $('#le').textContent = ''; open(); }).catch(function (e) { $('#le').textContent = e.message; }); };
+  $('#expp').onclick = function () { dl(Xlsx.write('OnTap', [HEAD.map(function (h, i) { return i === 1 ? 'Mức' : h; })].concat(sorted(practice).map(toRowP)), [7, 12, 60, 22, 22, 22, 22, 9, 50]), 'ngan-hang-on-tap.xlsx'); };
   $('#exp').onclick = function () { dl(Xlsx.write('CauHoi', [HEAD].concat(sorted(bank).map(toRow)), [7, 12, 60, 22, 22, 22, 22, 9, 50]), 'cau-hoi-dua-bo.xlsx'); };
 
   $('#file').onchange = async function () {
     var f = this.files[0], P = $('#prev'); if (!f) return; P.innerHTML = '<p>Đang đọc file…</p>';
     try {
       var sh = await Xlsx.read(await f.arrayBuffer()), s = null, hi = -1;
-      sh.some(function (x) { hi = x.rows.findIndex(function (r) { return r && /^\s*lớp\s*$/i.test(r[0] || '') && /vòng/i.test(r[1] || ''); }); if (hi >= 0) s = x; return hi >= 0; });
-      if (!s) throw new Error('Không thấy dòng tiêu đề (Lớp, Vòng, Câu hỏi, A, B, C, D, Đáp án, Giải thích). Thầy dùng đúng file mẫu nhé.');
-      var good = [], bad = [], seen = {};
+      sh.some(function (x) { hi = x.rows.findIndex(function (r) { return r && /^\s*lớp\s*$/i.test(r[0] || '') && /vòng|mức/i.test(r[1] || ''); }); if (hi >= 0) s = x; return hi >= 0; });
+      if (!s) throw new Error('Không thấy dòng tiêu đề (Lớp, Vòng hoặc Mức, Câu hỏi, A, B, C, D, Đáp án, Giải thích). Thầy dùng đúng file mẫu nhé.');
+      var good = [], bad = [], seen = {}, src = /mức/i.test(s.rows[hi][1]) ? 'p' : ''; // cột Mức là ngân hàng ôn tập, cột Vòng là câu trong cuộc đua
       for (var i = hi + 1; i < s.rows.length; i++) {
         var r = s.rows[i]; if (!r || !r.some(function (c) { return String(c || '').trim(); })) continue;
-        var p = B.parseRow(r); if (p.q) { var k = B.id(p.q); if (seen[k]) p = { err: 'trùng với dòng ' + seen[k] }; else seen[k] = i + 1; }
+        var p = B.parseRow(r, src); if (p.q) { var k = B.id(p.q); if (seen[k]) p = { err: 'trùng với dòng ' + seen[k] }; else seen[k] = i + 1; }
         if (p.err) bad.push([i + 1, p.err, r[2]]); else good.push(p.q);
       }
-      preview(good, bad);
+      preview(good, bad, src);
     } catch (e) { P.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
     this.value = '';
   };
-  function preview(good, bad) {
-    var h = '<div class="note"><strong>' + good.length + ' câu hợp lệ</strong>' + (bad.length ? ', <strong class="bad">' + bad.length + ' dòng bị lỗi sẽ không được lưu</strong>' : '') + '.</div>';
+  function preview(good, bad, src) {
+    var names = src ? B.LEVEL : B.ROUND, h = '<div class="note">' + (src ? 'Ngân hàng ôn tập: ' : 'Câu hỏi trong cuộc đua: ') + '<strong>' + good.length + ' câu hợp lệ</strong>' + (bad.length ? ', <strong class="bad">' + bad.length + ' dòng bị lỗi sẽ không được lưu</strong>' : '') + '.</div>';
     if (bad.length) h += '<div class="scroll"><table><tr><th>Dòng</th><th>Lỗi</th><th>Câu hỏi</th></tr>' + bad.map(function (b) { return '<tr><td>' + b[0] + '</td><td class="bad">' + esc(b[1]) + '</td><td>' + esc(b[2]) + '</td></tr>'; }).join('') + '</table></div>';
     if (good.length) {
-      h += '<div class="scroll"><table><tr><th>Lớp</th><th>Vòng</th><th>Câu hỏi</th><th>Đáp án đúng</th><th>Phương án khác</th></tr>' + good.slice(0, 200).map(function (x) { return '<tr><td>' + x.g + '</td><td>' + B.ROUND[x.r] + '</td><td>' + esc(x.q) + '</td><td class="good">' + esc(x.o[0]) + '</td><td>' + esc(x.o.slice(1).join(' / ')) + '</td></tr>'; }).join('') + '</table></div>' + (good.length > 200 ? '<p>Bảng chỉ hiện 200 câu đầu.</p>' : '');
-      h += '<div style="margin-top:14px"><label class="mode"><input type="radio" name="m" value="add" checked><span><strong>Thêm vào</strong> câu hỏi đang có</span></label><label class="mode"><input type="radio" name="m" value="rep"><span><strong>Thay thế</strong> câu hỏi cũ của những lớp và vòng có trong file</span></label></div><div class="row"><button class="btn" id="sv">Lưu câu hỏi</button></div><p class="err" id="se" role="status"></p>';
+      h += '<div class="scroll"><table><tr><th>Lớp</th><th>' + (src ? 'Mức' : 'Vòng') + '</th><th>Câu hỏi</th><th>Đáp án đúng</th><th>Phương án khác</th></tr>' + good.slice(0, 200).map(function (x) { return '<tr><td>' + x.g + '</td><td>' + names[x.r] + '</td><td>' + esc(x.q) + '</td><td class="good">' + esc(x.o[0]) + '</td><td>' + esc(x.o.slice(1).join(' / ')) + '</td></tr>'; }).join('') + '</table></div>' + (good.length > 200 ? '<p>Bảng chỉ hiện 200 câu đầu.</p>' : '');
+      h += '<div style="margin-top:14px"><label class="mode"><input type="radio" name="m" value="add" checked><span><strong>Thêm vào</strong> câu hỏi đang có</span></label><label class="mode"><input type="radio" name="m" value="rep"><span><strong>Thay thế</strong> câu hỏi cũ của những lớp và ' + (src ? 'mức' : 'vòng') + ' có trong file</span></label></div><div class="row"><button class="btn" id="sv">Lưu câu hỏi</button></div><p class="err" id="se" role="status"></p>';
     }
-    $('#prev').innerHTML = h; if (good.length) $('#sv').onclick = function () { saveQ(good); };
+    $('#prev').innerHTML = h; if (good.length) $('#sv').onclick = function () { saveQ(good, src); };
   }
-  function saveQ(good) {
-    var rep = $('input[name=m]:checked').value === 'rep', c = B.count(good), se = $('#se'), b = $('#sv');
-    if (rep) { var few = Object.keys(c).filter(function (k) { return c[k] < B.NEED[k.split('-')[1]]; }); if (few.length) { se.textContent = 'Chưa thay được vì thiếu câu: ' + few.map(function (k) { var a = k.split('-'); return 'lớp ' + a[0] + ' ' + B.ROUND[a[1]].toLowerCase() + ' có ' + c[k] + ', cần ít nhất ' + B.NEED[a[1]]; }).join('; ') + '. Thầy bổ sung hoặc chọn Thêm vào.'; return; } }
+  function saveQ(good, src) {
+    var need = src ? B.NEED_P : B.NEED, names = src ? B.LEVEL : B.ROUND, rep = $('input[name=m]:checked').value === 'rep', c = B.count(good), se = $('#se'), b = $('#sv');
+    if (rep) { var few = Object.keys(c).filter(function (k) { return c[k] < need[k.split('-')[1]]; }); if (few.length) { se.textContent = 'Chưa thay được vì thiếu câu: ' + few.map(function (k) { var a = k.split('-'); return 'lớp ' + a[0] + ' ' + names[a[1]].toLowerCase() + ' có ' + c[k] + ', cần ít nhất ' + need[a[1]]; }).join('; ') + '. Thầy bổ sung hoặc chọn Thêm vào.'; return; } }
     if (!API) { se.textContent = 'Chưa lưu được vì game chưa kết nối Google Sheet.'; return; }
+    if (src && !fresh) { se.textContent = 'Cần dán Code.gs mới vào Google Sheet trước khi lưu ngân hàng ôn tập.'; return; }
     b.disabled = true; se.textContent = 'Đang lưu…';
     // Đọc lại bản mới nhất trước khi ghi
     loadBank().then(function () {
       var ids = {}; good.forEach(function (x) { ids[B.id(x)] = 1; });
-      var next = bank.filter(function (x) { return !ids[B.id(x)] && !(rep && c[x.g + '-' + x.r]); }).concat(good);
-      return post({ a: 'save', rows: sorted(next).map(toRow) }).then(function (d) { bank = next; counts(); $('#prev').innerHTML = '<div class="note good">Đã lưu. Kho hiện có ' + d.saved + ' câu. Máy học sinh nhận câu mới khi mở lại game có mạng.</div>'; });
+      var next = (src ? practice : bank).filter(function (x) { return !ids[B.id(x)] && !(rep && c[x.g + '-' + x.r]); }).concat(good);
+      return post({ a: 'save', bank: src, rows: sorted(next).map(src ? toRowP : toRow) }).then(function (d) { if (src) practice = next; else bank = next; counts(); $('#prev').innerHTML = '<div class="note good">Đã lưu. Kho hiện có ' + d.saved + ' câu. Máy học sinh nhận câu mới khi mở lại game có mạng.</div>'; });
     }).catch(function (e) { b.disabled = false; se.textContent = 'Chưa lưu được. ' + e.message; });
   }
 
   var OFF = 'Kết quả sẽ hiện ở đây sau khi nối Google Sheet.';
   /* ---- bảng xếp hạng theo khối ---- */
   var grade = 0, STAGE = ['Chưa qua sơ loại', 'Vào bán kết', 'Vào chung kết', 'Vô địch'], RN = { 'Sơ loại': 1, 'Bán kết': 2, 'Chung kết': 3 };
+  var PTS = { 1: 10, 2: 20, 3: 50 };
+  // Kết quả của bản game trước chưa có cột Điểm nên quy đổi theo tỉ lệ câu đúng
+  function points(r) { var rd = RN[r[5]]; return +r[12] || Math.round((+r[6] || 0) / (+r[7] || 10) * 10) * PTS[rd]; }
   function board(g) {
     var P = {};
     results.forEach(function (r) {
       var rd = RN[r[5]]; if (+r[3] !== g || !rd) return;
       var k = r[1].normalize('NFC').trim().toLowerCase() + '|' + r[2], p = P[k] || (P[k] = { name: r[1], cls: r[2], best: {}, stage: 0 });
-      var right = +r[6] || 0, sec = +r[10] || 0, b = p.best[rd];
+      var right = points(r), sec = +r[10] || 0, b = p.best[rd];
       if (r[9] === 'Đạt' && rd > p.stage) { p.stage = rd; }
       if (!b || right > b.right || (right === b.right && sec < b.sec)) p.best[rd] = { right: right, sec: sec, team: r[4] };
     });
@@ -88,15 +101,15 @@
     document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
     drawCup(); var l = board(grade), E = $('#rank'); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
     if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>'; return; }
-    E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', đúng ' + p.right + '/35 câu</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
-      '<div class="scroll"><table><tr><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Câu đúng</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/35</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
+    E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', ' + p.right + '/800 điểm</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
+      '<div class="scroll"><table><tr><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
     E.querySelectorAll('canvas').forEach(function (cv) {
       var t = Art.TEAMS.findIndex(function (x) { return x.name === cv.dataset.t; }), c = cv.getContext('2d'); if (t < 0) t = 0;
       c.translate(342, cv.height - 18); c.scale(1.36, 1.36); Art.team(c, t, 1, { still: true, num: String(t + 1), wreath: !!cv.dataset.w });
     });
   }
   $('#rr').onclick = function () { if (API) loadResults(); };
-  $('#rx').onclick = function () { dl(Xlsx.write('Khoi ' + grade, [['Hạng', 'Họ tên', 'Lớp', 'Thành tích', 'Tổng câu đúng', 'Thời gian (giây)']].concat(board(grade).map(function (p) { return [p.no, p.name, p.cls, STAGE[p.stage], p.right, p.sec]; })), [8, 28, 10, 20, 15, 17]), 'xep-hang-khoi-' + grade + '.xlsx'); };
+  $('#rx').onclick = function () { dl(Xlsx.write('Khoi ' + grade, [['Hạng', 'Họ tên', 'Lớp', 'Thành tích', 'Điểm', 'Thời gian (giây)']].concat(board(grade).map(function (p) { return [p.no, p.name, p.cls, STAGE[p.stage], p.right, p.sec]; })), [8, 28, 10, 20, 15, 17]), 'xep-hang-khoi-' + grade + '.xlsx'); };
 
   /* ---- siêu cúp ---- */
   var cup = null, cupT = 0;
@@ -107,7 +120,7 @@
     E.innerHTML = '<div class="four">' + [0, 1, 2, 3].map(function (i) { return '<div><canvas width="600" height="380"></canvas><label for="cp' + i + '" class="sr">Bạn thứ ' + (i + 1) + '</label><select id="cp' + i + '">' + l.slice(0, 40).map(function (p, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + p.no + '. ' + esc(p.name) + ', ' + esc(p.cls) + '</option>'; }).join('') + '</select><small></small></div>'; }).join('') + '</div><p>Game chọn sẵn 4 bạn đầu bảng. Nếu có bạn vắng, thầy đổi sang bạn kế tiếp.</p><div class="row"><button class="btn" id="cm">Mở trận siêu cúp</button></div><p class="err" id="ce" role="alert"></p>';
     function picks() { return [0, 1, 2, 3].map(function (i) { return l[+$('#cp' + i).value]; }); }
     function teams(ps) { var used = {}, out = ps.map(function (p) { var t = Art.TEAMS.findIndex(function (x) { return x.name === p.team; }); if (t < 0 || used[t]) return -1; used[t] = 1; return t; }); return out.map(function (t) { if (t >= 0) return t; for (var k = 0; k < Art.TEAMS.length; k++) if (!used[k]) { used[k] = 1; return k; } }); }
-    function paint() { var ps = picks(), ts = teams(ps); E.querySelectorAll('.four>div').forEach(function (d, i) { var cv = d.querySelector('canvas'), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 600, 380); c.translate(342, 362); c.scale(1.36, 1.36); Art.team(c, ts[i], 1, { still: true, num: String(ts[i] + 1) }); d.querySelector('small').textContent = STAGE[ps[i].stage] + ', đúng ' + ps[i].right + '/35 câu'; }); }
+    function paint() { var ps = picks(), ts = teams(ps); E.querySelectorAll('.four>div').forEach(function (d, i) { var cv = d.querySelector('canvas'), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 600, 380); c.translate(342, 362); c.scale(1.36, 1.36); Art.team(c, ts[i], 1, { still: true, num: String(ts[i] + 1) }); d.querySelector('small').textContent = STAGE[ps[i].stage] + ', ' + ps[i].right + '/800 điểm'; }); }
     E.querySelectorAll('select').forEach(function (x) { x.onchange = paint; }); paint(); if (msg) $('#ce').textContent = msg;
     $('#cm').onclick = function () {
       var ps = picks(), ts = teams(ps); if (new Set(ps).size < 4) { $('#ce').textContent = 'Có bạn được chọn hai lần. Thầy chọn 4 bạn khác nhau.'; return; }
@@ -139,12 +152,34 @@
   }
   function tick() { clearTimeout(cupT); cupT = setTimeout(function () { if (!cup || cup.status === 'end') return; var code = cup.code; fetch(API + '?a=cup&code=' + code + '&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) { if (cup && cup.code === code && d.ok) { cup = d.cup; paintCup(); } }).catch(function () { }).then(tick); }, 2500); }
 
-  var RH = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây'];
+  var RH = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây', 'Điểm'];
   function shown() { var f = $('#fc').value; return results.filter(function (r) { return !f || r[2] === f; }).slice().reverse(); }
-  function drawR() { var l = shown(); $('#res').innerHTML = l.length ? '<table><tr>' + RH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p>Chưa có lượt chơi nào.</p>'; }
+  function cells(r) { return r.slice(0, 11).concat(r[12] || ''); }
+  function drawR() { var l = shown(); $('#res').innerHTML = l.length ? '<table><tr>' + RH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + cells(r).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p>Chưa có lượt chơi nào.</p>'; }
   function loadResults() { $('#res').innerHTML = '<p>Đang tải…</p>'; post({ a: 'results' }).then(function (d) { results = d.rows; var v = $('#fc').value; $('#fc').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(results.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#fc').value = v; drawR(); drawRank(); }).catch(function (e) { $('#res').innerHTML = $('#rank').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }); }
   $('#lr').onclick = loadResults; $('#fc').onchange = drawR;
-  $('#xr').onclick = function () { dl(Xlsx.write('KetQua', [RH].concat(shown()), [18, 26, 9, 8, 14, 12, 13, 13, 8, 12, 10]), 'ket-qua-dua-bo.xlsx'); };
+  $('#xr').onclick = function () { dl(Xlsx.write('KetQua', [RH].concat(shown().map(cells)), [18, 26, 9, 8, 14, 12, 13, 13, 8, 12, 10, 8]), 'ket-qua-dua-bo.xlsx'); };
+
+  /* ---- tài khoản học sinh ---- */
+  function shownAcc() { var f = $('#ac').value; return accs.filter(function (r) { return !f || r[2] === f; }).sort(function (a, b) { return a[2].localeCompare(b[2], 'vi', { numeric: true }) || a[1].localeCompare(b[1], 'vi'); }); }
+  var AH = ['Họ tên', 'Lớp', 'Tiền', 'Tổng đã kiếm', 'Bò đã mua', 'Câu đã đúng', 'Mã PIN'];
+  function accCells(r) { return [r[1], r[2], r[5] + '$', r[6] + '$', r[7] || 'Chưa có', r[8], r[4]]; }
+  function drawAcc() {
+    var l = shownAcc(), E = $('#acc');
+    E.innerHTML = l.length ? '<table><tr>' + AH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '<th></th></tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + accCells(r).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td><button class="btn alt mini" data-k="' + esc(r[0]) + '">Đặt lại PIN</button></td></tr>'; }).join('') + '</table>' : '<p>Chưa có tài khoản nào.</p>';
+    var sure = null; E.onclick = function (e) {
+      var b = e.target, k = b.dataset.k; if (!k) return;
+      if (sure !== b) { if (sure) sure.textContent = 'Đặt lại PIN'; sure = b; b.textContent = 'Bấm lần nữa'; return; }
+      b.disabled = true; post({ a: 'accReset', key: k }).then(function () { accs.forEach(function (r) { if (r[0] === k) r[4] = 'Chưa đặt'; }); drawAcc(); $('#ae').textContent = 'Đã đặt lại. Lần đăng nhập tới, học sinh tự đặt mã PIN mới.'; }).catch(function (x) { b.disabled = false; $('#ae').textContent = x.message; });
+    };
+  }
+  function loadAcc() {
+    if (!API || !fresh) { $('#acc').innerHTML = '<p>Tài khoản sẽ hiện ở đây sau khi Google Sheet chạy Code.gs mới.</p>'; return; }
+    $('#acc').innerHTML = '<p>Đang tải…</p>'; $('#ae').textContent = '';
+    post({ a: 'accList' }).then(function (d) { accs = d.rows; var v = $('#ac').value; $('#ac').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(accs.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#ac').value = v; drawAcc(); }).catch(function (e) { $('#acc').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
+  }
+  $('#ar').onclick = loadAcc; $('#ac').onchange = drawAcc;
+  $('#ax').onclick = function () { dl(Xlsx.write('TaiKhoan', [AH].concat(shownAcc().map(accCells)), [26, 9, 9, 13, 40, 12, 10]), 'tai-khoan-dua-bo.xlsx'); };
 
   $('#base').value = location.href.replace(/admin\.html.*$/, '');
   $('#mk').onclick = function () {

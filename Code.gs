@@ -6,10 +6,16 @@ var ADMIN_PASSWORD = 'DOI-MAT-KHAU-NAY';
 var Q_SHEET = 'CauHoi', Q_OLD = 'CauHoi_ban_truoc', R_SHEET = 'KetQua';
 var Q_HEAD = ['Lớp', 'Vòng', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
 var C_SHEET = 'SieuCup', C_HEAD = ['Thời gian', 'Khối', 'Hạng', 'Họ tên', 'Lớp', 'Số câu đúng', 'Tổng số câu', 'Số giây làm bài', 'Mã trận'];
-var R_HEAD = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây', 'Mã lượt'];
+var R_HEAD = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây', 'Mã lượt', 'Điểm'];
+
+var P_SHEET = 'OnTap', P_OLD = 'OnTap_ban_truoc', P_HEAD = ['Lớp', 'Mức', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
+var A_SHEET = 'TaiKhoan', A_HEAD = ['Mã', 'Họ tên', 'Lớp', 'Khối', 'PIN đã mã hóa', 'Tiền', 'Tổng đã kiếm', 'Bò đã mua', 'Câu đã thưởng', 'Cập nhật'];
+// Giá bò phải khớp với docs/art.js
+var GIA_BO = { 'Bạch Ngưu': 100, 'Hỏa Ngưu': 150, 'Ngân Ngưu': 200, 'Song Ngưu': 250, 'Thanh Ngưu': 300, 'Hoa Ngưu': 350, 'Hắc Ngưu': 400, 'Kim Ngưu': 500 };
+var TIEN = { 1: 10, 2: 20, 3: 50 };
 
 // Chạy hàm này một lần để tạo các trang tính và cấp quyền.
-function caiDat() { sheet_(Q_SHEET, Q_HEAD); sheet_(R_SHEET, R_HEAD); sheet_(C_SHEET, C_HEAD); }
+function caiDat() { sheet_(Q_SHEET, Q_HEAD); sheet_(R_SHEET, R_HEAD); sheet_(C_SHEET, C_HEAD); sheet_(P_SHEET, P_HEAD); sheet_(A_SHEET, A_HEAD); }
 
 function sheet_(name, head) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), s = ss.getSheetByName(name);
@@ -18,6 +24,9 @@ function sheet_(name, head) {
     s.getRange(1, 1, s.getMaxRows(), head.length).setNumberFormat('@');
     s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
     s.setFrozenRows(1);
+  } else if (name === R_SHEET && s.getRange(1, head.length, 1, 1).getDisplayValues()[0][0] !== head[head.length - 1]) {
+    // Trang kết quả tạo từ bản trước chưa có cột Điểm
+    s.getRange(1, head.length, 1, 1).setNumberFormat('@').setValues([[head[head.length - 1]]]).setFontWeight('bold');
   }
   return s;
 }
@@ -30,6 +39,8 @@ function rows_(s, w) { var n = s.getLastRow() - 1; return n > 0 ? s.getRange(2, 
 function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
+    if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 2 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
   } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
@@ -41,10 +52,16 @@ function doPost(e) {
     if (d.a === 'submit') return out_(submit_(d.items));
     if (d.a === 'cupJoin') return out_(cupJoin_(d));
     if (d.a === 'cupPush') return out_(cupPush_(d));
+    if (d.a === 'accFind') return out_(accFind_(d));
+    if (d.a === 'accOpen') return out_(accOpen_(d));
+    if (d.a === 'accEarn') return out_(accEarn_(d));
+    if (d.a === 'accBuy') return out_(accBuy_(d));
     checkPassword_(d.pw);
     if (d.a === 'login') return out_({ ok: true });
-    if (d.a === 'save') return out_(save_(d.rows));
-    if (d.a === 'results') return out_({ ok: true, rows: rows_(sheet_(R_SHEET, R_HEAD), 11) });
+    if (d.a === 'save') return out_(save_(d.rows, d.bank === 'p'));
+    if (d.a === 'accList') return out_({ ok: true, rows: rows_(sheet_(A_SHEET, A_HEAD), 10).map(function (r) { r[4] = r[4] ? 'Có' : 'Chưa đặt'; r[8] = String(r[8] ? r[8].split(' ').length : 0); return r; }) });
+    if (d.a === 'accReset') return out_(accReset_(d));
+    if (d.a === 'results') return out_({ ok: true, rows: rows_(sheet_(R_SHEET, R_HEAD), 13) });
     if (d.a === 'cupCreate') return out_(cupCreate_(d));
     if (d.a === 'cupStart') return out_(cupStart_(d.code));
     if (d.a === 'cupFree') return out_(cupFree_(d));
@@ -62,16 +79,17 @@ function checkPassword_(pw) {
 
 function locked_(f) { var l = LockService.getScriptLock(); l.waitLock(20000); try { return f(); } finally { l.releaseLock(); } }
 
-function save_(rows) {
+function save_(rows, practice) {
+  var name = practice ? P_SHEET : Q_SHEET, head = practice ? P_HEAD : Q_HEAD, oldName = practice ? P_OLD : Q_OLD;
   if (!Array.isArray(rows) || !rows.length) throw new Error('Không có câu hỏi nào để lưu.');
   if (rows.length > 10000) throw new Error('Tối đa 10.000 câu mỗi lần lưu.');
   var data = rows.map(function (r) { var a = []; for (var i = 0; i < 9; i++) a.push(safe_(r[i], 2000)); return a; });
   return locked_(function () {
-    var ss = SpreadsheetApp.getActiveSpreadsheet(), s = sheet_(Q_SHEET, Q_HEAD);
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), s = sheet_(name, head);
     // Giữ lại bản trước để thầy khôi phục khi cần
-    var old = ss.getSheetByName(Q_OLD), copy = s.copyTo(ss);
+    var old = ss.getSheetByName(oldName), copy = s.copyTo(ss);
     if (old) ss.deleteSheet(old);
-    copy.setName(Q_OLD);
+    copy.setName(oldName);
     if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 9).clearContent();
     if (s.getMaxRows() < data.length + 1) s.insertRowsAfter(s.getMaxRows(), data.length + 1 - s.getMaxRows());
     s.getRange(2, 1, data.length, 9).setNumberFormat('@').setValues(data);
@@ -90,9 +108,86 @@ function submit_(items) {
       var id = text_(x && x.id, 40); if (!id || seen[id] || !names[x.round]) return; seen[id] = 1;
       var at = new Date(x.at); if (isNaN(at)) at = new Date();
       add.push([Utilities.formatDate(at, tz, 'dd/MM/yyyy HH:mm'), safe_(x.name, 60), safe_(x.cls, 12), String(Number(x.grade) || ''), safe_(x.team, 30), names[x.round],
-        String(Number(x.right) || 0), String(Number(x.total) || 0), String(Number(x.rank) || ''), x.pass ? 'Đạt' : 'Chưa đạt', String(Number(x.sec) || 0), safe_(id, 40)]);
+        String(Number(x.right) || 0), String(Number(x.total) || 0), String(Number(x.rank) || ''), x.pass ? 'Đạt' : 'Chưa đạt', String(Number(x.sec) || 0), safe_(id, 40), String(Number(x.score) || 0)]);
     });
-    if (add.length) { var at0 = s.getLastRow() + 1; if (s.getMaxRows() < at0 + add.length) s.insertRowsAfter(s.getMaxRows(), 500); s.getRange(at0, 1, add.length, 12).setNumberFormat('@').setValues(add); }
+    if (add.length) { var at0 = s.getLastRow() + 1; if (s.getMaxRows() < at0 + add.length) s.insertRowsAfter(s.getMaxRows(), 500); s.getRange(at0, 1, add.length, 13).setNumberFormat('@').setValues(add); }
+    return { ok: true };
+  });
+}
+
+/* ---- TÀI KHOẢN: kiếm tiền bằng câu ôn tập, mua bò ----
+   Mỗi câu chỉ trả tiền một lần cho mỗi học sinh. PIN chỉ lưu dạng mã hóa. */
+function accKey_(d) {
+  var n = text_(d.name, 60).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(), c = text_(d.cls, 12).replace(/\s+/g, '').toUpperCase(), g = Number((/^(1[0-2]|[6-9])(?!\d)/.exec(c) || [])[1]);
+  if (n.length < 2 || !g) throw new Error('Tên hoặc lớp chưa đúng.');
+  return { key: n + '|' + c, grade: g, cls: c };
+}
+function hash_(s) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join(''); }
+function pinHash_(key, pin) { return hash_('duabo|' + key + '|' + pin); }
+function accToken_(h) { return hash_('phien|' + h); }
+function accRow_(s, key) {
+  var n = s.getLastRow() - 1; if (n < 1) return 0;
+  var v = s.getRange(2, 1, n, 1).getDisplayValues(); for (var i = 0; i < n; i++) if (v[i][0] === key) return i + 2;
+  return 0;
+}
+function accRead_(s, at) {
+  var r = s.getRange(at, 1, 1, 10).getDisplayValues()[0];
+  return { r: r, pin: r[4], money: Number(r[5]) || 0, earned: Number(r[6]) || 0, owned: r[7] ? r[7].split(', ') : [], paid: r[8] ? r[8].split(' ') : [] };
+}
+function accSave_(s, at, a) {
+  s.getRange(at, 5, 1, 6).setNumberFormat('@').setValues([[a.pin, String(a.money), String(a.earned), a.owned.join(', '), a.paid.join(' '), Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm')]]);
+}
+function accView_(a) { return { ok: true, money: a.money, earned: a.earned, owned: a.owned, paid: a.paid, token: accToken_(a.pin) }; }
+function accFind_(d) {
+  var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, accKey_(d).key);
+  return { ok: true, exists: !!at, pin: !!at && !!accRead_(s, at).pin };
+}
+function accOpen_(d) {
+  var k = accKey_(d), pin = String(d.pin); if (!/^\d{4}$/.test(pin)) throw new Error('Mã PIN gồm đúng 4 chữ số.');
+  var c = CacheService.getScriptCache(), ck = 'pin' + hash_(k.key).slice(0, 30), n = Number(c.get(ck) || 0);
+  if (n >= 5) throw new Error('Nhập sai PIN quá nhiều lần. Em thử lại sau 10 phút hoặc nhờ thầy cô đặt lại PIN.');
+  return locked_(function () {
+    var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, k.key), h = pinHash_(k.key, pin), a;
+    if (!at) {
+      at = s.getLastRow() + 1; if (s.getMaxRows() < at) s.insertRowsAfter(s.getMaxRows(), 500);
+      s.getRange(at, 1, 1, 4).setNumberFormat('@').setValues([[safe_(k.key, 80), safe_(text_(d.name, 60).replace(/\s+/g, ' ').trim(), 60), k.cls, String(k.grade)]]);
+      a = { pin: h, money: 0, earned: 0, owned: [], paid: [] }; accSave_(s, at, a); return accView_(a);
+    }
+    a = accRead_(s, at);
+    if (!a.pin) { a.pin = h; accSave_(s, at, a); }
+    else if (a.pin !== h) { c.put(ck, String(n + 1), 600); throw new Error('Mã PIN chưa đúng. Nếu quên, em nhờ thầy cô đặt lại PIN.'); }
+    return accView_(a);
+  });
+}
+function accAuth_(d, f) {
+  var k = accKey_(d);
+  return locked_(function () {
+    var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, k.key), a = at ? accRead_(s, at) : null;
+    if (!a || !a.pin || accToken_(a.pin) !== d.token) return { ok: false, relog: true, error: 'Em cần đăng nhập lại bằng mã PIN.' };
+    if (f(a) !== false) accSave_(s, at, a);
+    return accView_(a);
+  });
+}
+function accEarn_(d) {
+  if (!Array.isArray(d.items) || d.items.length > 200) throw new Error('Dữ liệu không hợp lệ.');
+  return accAuth_(d, function (a) {
+    var has = {}, add = 0; a.paid.forEach(function (x) { has[x] = 1; });
+    d.items.forEach(function (x) { var id = text_(x && x.id, 12); if (!/^[a-z0-9]+$/.test(id) || has[id] || !TIEN[x.lv]) return; has[id] = 1; a.paid.push(id); add += TIEN[x.lv]; });
+    a.money += add; a.earned += add; return add > 0;
+  });
+}
+function accBuy_(d) {
+  var name = String(d.team), gia = Object.prototype.hasOwnProperty.call(GIA_BO, name) ? GIA_BO[name] : 0; if (!gia) throw new Error('Không có cặp bò này.');
+  return accAuth_(d, function (a) {
+    if (a.owned.indexOf(name) >= 0) return false;
+    if (a.money < gia) throw new Error('Em còn thiếu ' + (gia - a.money) + '$ để mua cặp bò này.');
+    a.money -= gia; a.owned.push(name);
+  });
+}
+function accReset_(d) {
+  return locked_(function () {
+    var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, String(d.key)); if (!at) throw new Error('Không tìm thấy tài khoản.');
+    var a = accRead_(s, at); a.pin = ''; accSave_(s, at, a); CacheService.getScriptCache().remove('pin' + hash_(String(d.key)).slice(0, 30));
     return { ok: true };
   });
 }

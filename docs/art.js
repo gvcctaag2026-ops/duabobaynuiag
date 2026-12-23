@@ -4,32 +4,32 @@
   var TAU = Math.PI * 2;
 
   // Màu lấy theo bốn ảnh cặp bò thầy cung cấp.
+  // Xếp theo giá. v = tốc độ gốc, dùng khi đua. Giá phải khớp với bảng GIA_BO trong Code.gs
   var TEAMS = [
-    { name: 'Bạch Ngưu', note: 'Cặp bò trắng kem, nài áo xanh dương',
+    { name: 'Bạch Ngưu', price: 100, v: 1, note: 'Cặp bò trắng kem, nài áo xanh dương',
       near: ['#f4ead8', '#d9c6a6', '#a88f6c'], far: ['#e6d8bf', '#c4af8c', '#947b5a'],
       collar: '#8c2f22', shirt: '#1f3f8f', pants: '#1c1c28', hat: '#6d7480', skin: '#a8673f', flag: '#d8232a', horn: '#5a4a3c' },
-    { name: 'Hỏa Ngưu', note: 'Cặp bò nâu đỏ, nài áo xanh nhạt, nón trắng',
+    { name: 'Hỏa Ngưu', price: 150, v: 1.02, note: 'Cặp bò nâu đỏ, nài áo xanh nhạt, nón trắng',
       near: ['#c9702a', '#9c4a16', '#5f2a0c'], far: ['#8f3d1b', '#6b2a10', '#401808'],
       collar: '#e0a72c', shirt: '#5fb2d6', pants: '#20303f', hat: '#f4f1e8', skin: '#a0603a', flag: '#1c1c1c', horn: '#33261d' },
-    { name: 'Ngân Ngưu', note: 'Cặp bò trắng bạc, cờ đỏ trên cần',
+    { name: 'Ngân Ngưu', price: 200, v: 1.04, note: 'Cặp bò trắng bạc, cờ đỏ trên cần',
       near: ['#ffffff', '#dfe0dc', '#a3a49e'], far: ['#ecece8', '#c6c7c1', '#8b8c86'],
       collar: '#b0202a', shirt: '#3b3f92', pants: '#5a2430', hat: '#3a3a44', skin: '#9a5c38', flag: '#e3121b', horn: '#4a4038' },
-    { name: 'Song Ngưu', note: 'Một trắng một nâu, nài quấn khăn rằn',
+    { name: 'Song Ngưu', price: 250, v: 1.06, note: 'Một trắng một nâu, nài quấn khăn rằn',
       near: ['#b9713f', '#8a4a24', '#522811'], far: ['#f0e8da', '#cfc0a8', '#97866c'],
       collar: '#c22a3a', shirt: '#1d2a4a', pants: '#141c30', hat: null, scarf: '#c23a45', skin: '#96562f', flag: '#1e9ed8', horn: '#3a2c22' },
-    // Bốn cặp thêm cho đa dạng màu sắc, có khăn phủ lưng và tua hoa
-    { name: 'Hắc Ngưu', note: 'Cặp bò đen tuyền, khăn vàng, nài áo đỏ',
-      near: ['#4a4650', '#2b2830', '#121015'], far: ['#3b3841', '#221f27', '#0d0b10'],
-      collar: '#f2b632', shirt: '#d8232a', pants: '#1c1c28', hat: '#f2b632', skin: '#a0603a', flag: '#f2b632', horn: '#e6d9bd', cloth: '#f2b632', trim: '#d8232a', eye: '#f7d774' },
-    { name: 'Kim Ngưu', note: 'Cặp bò vàng óng, khăn tím, nài áo tím',
-      near: ['#f6cb62', '#dc9f2e', '#a56c14'], far: ['#e8b548', '#c08422', '#86550e'],
-      collar: '#7a2f9a', shirt: '#7a2f9a', pants: '#2a1c3c', hat: '#f4f1e8', skin: '#a8673f', flag: '#9a3fc0', horn: '#4a3320', cloth: '#7a2f9a', trim: '#ffe48a' },
-    { name: 'Hoa Ngưu', note: 'Cặp bò đốm đen trắng, khăn hồng, nài áo xanh lá',
+    { name: 'Thanh Ngưu', price: 300, v: 1.08, note: 'Cặp bò xám xanh, khăn cam, nài áo cam',
+      near: ['#a9bccb', '#7f96a9', '#51677a'], far: ['#90a5b6', '#6a8194', '#435768'],
+      collar: '#f07c1e', shirt: '#f07c1e', pants: '#1f3a4a', hat: '#157a8a', skin: '#9a5c38', flag: '#12a0a0', horn: '#2f3a44', cloth: '#f07c1e', trim: '#0f7f86' },
+    { name: 'Hoa Ngưu', price: 350, v: 1.1, note: 'Cặp bò đốm đen trắng, khăn hồng, nài áo xanh lá',
       near: ['#ffffff', '#e4e3df', '#a9a8a2'], far: ['#f0efeb', '#cdccc6', '#92918b'], spots: '#2b2422',
       collar: '#e0448c', shirt: '#1f9a55', pants: '#1c2f28', hat: '#e0448c', skin: '#96562f', flag: '#f0509a', horn: '#4a4038', cloth: '#e84f96', trim: '#fff3cf' },
-    { name: 'Thanh Ngưu', note: 'Cặp bò xám xanh, khăn cam, nài áo cam',
-      near: ['#a9bccb', '#7f96a9', '#51677a'], far: ['#90a5b6', '#6a8194', '#435768'],
-      collar: '#f07c1e', shirt: '#f07c1e', pants: '#1f3a4a', hat: '#157a8a', skin: '#9a5c38', flag: '#12a0a0', horn: '#2f3a44', cloth: '#f07c1e', trim: '#0f7f86' }
+    { name: 'Hắc Ngưu', price: 400, v: 1.12, note: 'Cặp bò đen tuyền, khăn vàng, nài áo đỏ',
+      near: ['#4a4650', '#2b2830', '#121015'], far: ['#3b3841', '#221f27', '#0d0b10'],
+      collar: '#f2b632', shirt: '#d8232a', pants: '#1c1c28', hat: '#f2b632', skin: '#a0603a', flag: '#f2b632', horn: '#e6d9bd', cloth: '#f2b632', trim: '#d8232a', eye: '#f7d774' },
+    { name: 'Kim Ngưu', price: 500, v: 1.16, note: 'Cặp bò vàng óng, khăn tím, nài áo tím',
+      near: ['#f6cb62', '#dc9f2e', '#a56c14'], far: ['#e8b548', '#c08422', '#86550e'],
+      collar: '#7a2f9a', shirt: '#7a2f9a', pants: '#2a1c3c', hat: '#f4f1e8', skin: '#a8673f', flag: '#9a3fc0', horn: '#4a3320', cloth: '#7a2f9a', trim: '#ffe48a' }
   ];
 
   function leg(c, hx, hy, up, low, l1, l2, w, col, hind) {
@@ -175,10 +175,12 @@
     legs(false);
   }
 
-  function driver(c, p, t, still) {
+  // part: bỏ trống = vẽ đủ, 'sled' = chỉ giàn bừa, 'man' = chỉ người điều khiển
+  function driver(c, p, t, still, part) {
     // đứng trên giàn bừa, ngả người ra sau
     var s = still ? 0 : Math.sin(p) * 3, L = -178;
     c.lineCap = 'round'; c.lineJoin = 'round';
+    if (part !== 'man') {
     // bừa + cần
     c.strokeStyle = '#5c3a20'; c.lineWidth = 8;
     c.beginPath(); c.moveTo(L - 34, -8); c.lineTo(L + 36, -8); c.stroke();
@@ -186,6 +188,8 @@
     for (var i = 0; i < 5; i++) { c.beginPath(); c.moveTo(L - 28 + i * 14, -8); c.lineTo(L - 30 + i * 14, 4); c.stroke(); }
     c.strokeStyle = '#7a4e2a'; c.lineWidth = 6;
     c.beginPath(); c.moveTo(L + 26, -10); c.quadraticCurveTo(-70, -58, 54, -120); c.stroke();
+    }
+    if (part === 'sled') return;
     // chân
     c.strokeStyle = t.pants; c.lineWidth = 13;
     c.beginPath(); c.moveTo(L - 6, -58 + s); c.lineTo(L + 14, -36 + s * 0.5); c.lineTo(L + 4, -20); c.stroke();
@@ -226,6 +230,7 @@
     c.strokeStyle = '#c79a4e'; c.lineWidth = 3.2; c.beginPath(); c.moveTo(-6, -30); c.quadraticCurveTo(12, -58, 40, -70); c.stroke();
     c.restore();
     c.restore();
+    if (part === 'man') return;
     // dây cương
     c.strokeStyle = 'rgba(70,45,25,.9)'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(L + 27, -92 + s); c.quadraticCurveTo(-60, -98 + s * 2, 78, -116); c.stroke();
@@ -256,7 +261,7 @@
     c.fillStyle = 'rgba(30,18,8,.22)'; c.beginPath(); c.ellipse(5, 4, 112, 9, 0, 0, TAU); c.fill();
     if (!o.noDriver) { c.beginPath(); c.ellipse(-178, 4, 50, 6, 0, 0, TAU); c.fill(); }
     c.save(); c.translate(24, -17); ox(c, p + 0.9, t.far, t, o.still); c.restore();
-    if (!o.noDriver) driver(c, p, t, o.still);
+    if (!o.noDriver) driver(c, p, t, o.still, o.fallen ? 'sled' : '');
     pole(c, p, t, o.num, o.still);
     ox(c, p, t.near, t, o.still);
     if (o.wreath) { wreath(c, 80, -84, 30, 40, 0.35); }
@@ -447,14 +452,19 @@
 
   // Khung hình chạy vẽ sẵn, để lúc đua chỉ cần dán ảnh
   var FR = 14, BX = 250, BY = 240, BW = 430, BH = 258;
-  function sprites(i, scale, num) {
+  function sprites(i, scale, num, fallen) {
     var out = [];
-    for (var f = 0; f < FR; f++) { var a = mk(BW * scale, BH * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(BX, BY); team(c, i, f / FR * TAU, { num: num }); out.push(a); }
+    for (var f = 0; f < FR; f++) { var a = mk(BW * scale, BH * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(BX, BY); team(c, i, f / FR * TAU, { num: num, fallen: fallen }); out.push(a); }
     return out;
   }
   function drawSprite(c, fr, x, y, k, phase) {
     var f = fr[((Math.floor(phase / TAU * FR) % FR) + FR) % FR];
     c.drawImage(f, x - BX * k, y - BY * k, BW * k, BH * k);
   }
-  window.Art = { TEAMS: TEAMS, team: team, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite };
+  // Người điều khiển vẽ riêng, gốc (0,0) ở ngang hông
+  function man(i, scale) {
+    var a = mk(170 * scale, 200 * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(85 + 183, 130 + 55); driver(c, 1, TEAMS[i], false, 'man'); return a;
+  }
+  function drawMan(c, img, x, y, k, rot) { c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(img, -85 * k, -130 * k, 170 * k, 200 * k); c.restore(); }
+  window.Art = { TEAMS: TEAMS, team: team, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
 })();
