@@ -5,9 +5,9 @@
   // Một đường đua 30 câu chia ba chặng. rivals = mức chạy trung bình mỗi câu của ba đối thủ 250$, 300$, 400$ (chưa nhân tốc độ bò)
   // lost = số giây mất khi sai, wrong = quãng đường còn đi được khi sai so với một câu chuẩn
   var ROUNDS = [
-    { id: 1, name: 'Chặng sơ loại', n: 10, pts: 10, sec: 20, place: 2, rivals: [0.80, 0.90, 0.96], lost: 1.5, wrong: 0.49, fx: 'wobble', rule: 'Về nhất hoặc nhì' },
-    { id: 2, name: 'Chặng bán kết', n: 10, pts: 20, sec: 30, place: 1, rivals: [0.76, 0.82, 0.90], lost: 2.5, wrong: 0.35, fx: 'off', rule: 'Về nhất' },
-    { id: 3, name: 'Chặng chung kết', n: 10, pts: 50, sec: 40, place: 1, rivals: [0.74, 0.80, 0.88], lost: 4, wrong: 0.14, fx: 'fall', rule: 'Về nhất' }
+    { id: 1, name: 'Chặng sơ loại', n: 10, pts: 10, sec: 20, place: 2, rivals: [0.74, 0.83, 0.89], lost: 1.5, wrong: 0.2, fx: 'wobble', rule: 'Về nhất hoặc nhì' },
+    { id: 2, name: 'Chặng bán kết', n: 10, pts: 20, sec: 30, place: 1, rivals: [0.72, 0.77, 0.85], lost: 2.5, wrong: 0.1, fx: 'off', rule: 'Về nhất' },
+    { id: 3, name: 'Chặng chung kết', n: 10, pts: 50, sec: 40, place: 1, rivals: [0.72, 0.78, 0.85], lost: 4, wrong: 0, fx: 'fall', rule: 'Về nhất' }
   ];
   var RIVALS = [3, 4, 6]; // Song Ngưu 250$, Thanh Ngưu 300$, Hắc Ngưu 400$
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -114,6 +114,9 @@
     if (p >= 1) t.fx = null;
   }
   function laneY(l) { return VH * (0.565 + l * 0.125); }
+  // Khoảng cách trên màn hình: hơn kém nhau một câu là thấy rõ, cách rất xa vẫn còn trong khung hình
+  function spread(d) { var A = Math.min(VW * 0.34, Math.max(VW * 0.29, VW * 0.5 - 150 * laneK(3))); return A * Math.tanh(d * VW * (VW < 700 ? 0.16 : 0.11) / A); }
+  var RUN = calm ? 1.1 : 1.9; // mặt đường trôi nhanh hay chậm
   function laneK(l) { return teamK() * (0.88 + l * 0.08); }
 
   function frame(ts) {
@@ -135,22 +138,29 @@
   function drawRace(dt) {
     var R = race, sp = R.speed; R.speed += (R.want - R.speed) * Math.min(1, dt * 2.2);
     var stop = R.state === 'ready'; Snd.crowd(stop ? 0.5 : R.busy ? 0.75 + sp * 0.25 : 0.3);
-    if (!stop) { scroll += dt * sp * VH * 1.15; phase += dt * (6 + sp * 7); }
+    if (R.state === 'sprint') { R.st += dt; sp = R.speed = R.v0 * Math.max(0, 1 - R.st / 2.2); }
+    if (!stop) { scroll += dt * sp * VH * RUN; phase += dt * (R.state === 'sprint' ? 20 : 8 + sp * 8); }
     A.drawScene(ctx, scene(R.cfg.id - 1), scroll, VW, VH, stop ? 0 : clock, false);
     if (R.state === 'run' && phase - lastBeat > Math.PI) { lastBeat = phase; S.hoof(); if (R.busy && ++beats % 7 === 0) S.drum(); }
-    var ds = R.t.map(function (t) { return t.d; }), mid = (Math.max.apply(0, ds) + Math.min.apply(0, ds)) / 2;
-    if (R.state === 'sprint') {
-      R.st += dt; var fx = VW * 0.66, inx = Math.max(fx, VW * 1.15 - (R.st / 1.7) * (VW * 1.15 - fx)); if (R.st > 1.7) R.want = 0.0; finishLine(inx, R.cup || R.cfg.id === 3 ? 'ĐÍCH' : 'HẾT CHẶNG ' + R.cfg.id);
+    var low = Math.min.apply(0, R.t.filter(function (t) { return !t.me; }).map(function (t) { return t.d; }));
+    R.t.forEach(function (t) {
+      t.d += (t.goal - t.d) * Math.min(1, dt * 1.6);
+      // Trả lời sai: bò của người chơi tuột ra sau cả đoàn một lúc, rồi mới đuổi lên lại
+      if (t.hold > 0) t.hold -= dt;
+      var back = t.hold > 0 && R.state === 'run' ? Math.max(0, t.d - low) + 1.6 : 0; t.lag = (t.lag || 0) + (back - (t.lag || 0)) * Math.min(1, dt * (back ? 3.2 : 1)); t.at = t.d - t.lag;
+    });
+    var ds = R.t.map(function (t) { return t.at; }), mid = (Math.max.apply(0, ds) + Math.min.apply(0, ds)) / 2;
+    if (R.state === 'sprint') { // vạch đích gắn với mặt đường, máy quay hãm lại đúng lúc vạch vào chỗ
+      finishLine(VW * 0.66 + R.v0 * VH * RUN * 1.1 * Math.pow(Math.max(0, 1 - R.st / 2.2), 2), R.cup || R.cfg.id === 3 ? 'ĐÍCH' : 'HẾT CHẶNG ' + R.cfg.id);
     }
     if (R.sign) {
       var G = R.sign, nose = VW * 0.5 + 150 * laneK(3); G.t += dt;
-      if (G.t < G.dur) G.x = VW + 90 - (VW + 90 - nose) * G.t / G.dur; else { G.x -= dt * Math.max(0.35, sp) * VH * 1.15; if (G.then) { var th = G.then; G.then = null; th(); } }
+      if (G.t < G.dur) G.x = VW + 90 - (VW + 90 - nose) * G.t / G.dur; else { G.x -= dt * Math.max(0.35, sp) * VH * RUN; if (G.then) { var th = G.then; G.then = null; th(); } }
       if (G.x < -140) R.sign = null; else scoreSign(G.x, G.pts);
     }
-    if (R.boost > 0) { R.boost -= dt; if (!calm) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; for (var bi = 0; bi < 14; bi++) { var ly = VH * (0.5 + 0.45 * ((bi * 37 % 14) / 14)), lx = VW - ((clock * 1500 + bi * 211) % (VW + 260)); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 110, ly); ctx.stroke(); } } }
+    if (R.boost > 0 || sp > 1.3) { R.boost -= dt; if (!calm) { ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; for (var bi = 0; bi < 14; bi++) { var ly = VH * (0.5 + 0.45 * ((bi * 37 % 14) / 14)), lx = VW - ((clock * 1500 + bi * 211) % (VW + 260)); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 110, ly); ctx.stroke(); } } }
     R.t.slice().sort(function (a, b) { return a.lane - b.lane; }).forEach(function (t) {
-      t.d += (t.goal - t.d) * Math.min(1, dt * 1.6);
-      var k = laneK(t.lane), y = laneY(t.lane), base = VW * 0.5 + 30 * k + (t.d - mid) * VW * 0.062, x = base + (stop ? 0 : Math.sin(clock * 0.9 + t.lane * 2) * 5);
+      var k = laneK(t.lane), y = laneY(t.lane), base = VW * 0.5 + 30 * k + spread(t.at - mid), x = base + (stop ? 0 : Math.sin(clock * 0.9 + t.lane * 2) * 5);
       if (R.state === 'sprint') {
         var at = 2.0 + t.rank * 0.45, fx2 = VW * 0.66 - 140 * k; // mũi bò chạm đích tại thời điểm at
         if (t.sx == null) t.sx = x;
@@ -158,9 +168,9 @@
         if (!t.done && R.st >= at) { t.done = true; if (t.rank === 1) { S.cheer(); shout('here'); } }
       }
       if (t.fx) trouble(t, dt, x, y, k); else A.drawSprite(ctx, spr(t.team), x, y, k, stop ? 0 : phase * (1 + t.lane * 0.012) + t.lane * 1.7);
-      if (!stop && Math.random() < dt * 26 * (0.4 + sp)) { splash(x + 40 * k, y, k, 1); splash(x - 178 * k, y, k, 2); }
+      if (!stop && Math.random() < dt * 26 * (0.4 + Math.min(1.6, sp))) { splash(x + 40 * k, y, k, 1); splash(x - 178 * k, y, k, 2); }
       if ((t.me || t.label) && x < VW + 100) {
-        var fs = Math.max(11, 13 * k * 1.3), lab = t.label || 'BẠN'; ctx.font = '700 ' + fs + 'px "Be Vietnam Pro",sans-serif'; var w = ctx.measureText(lab).width + 14, bx = x - 178 * k, by = y - 158 * k;
+        var fs = Math.max(11, 13 * k * 1.3), lab = t.label || 'BẠN'; ctx.font = '700 ' + fs + 'px "Be Vietnam Pro",sans-serif'; var w = ctx.measureText(lab).width + 14, bx = Math.max(w / 2 + 4, x - 178 * k), by = y - 158 * k;
         ctx.fillStyle = t.me || !R.cup ? '#f2b632' : '#fff7e6'; ctx.beginPath(); ctx.moveTo(bx - 7, by); ctx.lineTo(bx + 7, by); ctx.lineTo(bx, by + 8); ctx.fill(); ctx.fillRect(bx - w / 2, by - fs * 1.5, w, fs * 1.5); ctx.fillStyle = '#2b1911'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by - fs * 0.72);
       }
     });
@@ -338,7 +348,7 @@
     var n = 3; (function cd() {
       if (race !== my) return; var b = $('#big'); b.style.top = VH * 0.3 + 'px'; if (side()) b.style.right = '52%'; b.className = 'big'; void b.offsetWidth; b.className = 'big pop';
       if (n > 0) { b.textContent = n--; S.beat(); setTimeout(cd, 800); }
-      else { b.textContent = 'ĐUA!'; S.beat(true); S.cheer(); my.state = 'run'; my.want = 0.9; shout('run'); setTimeout(function () { if (race === my && my.state === 'run') { b.textContent = ''; then(); } }, 750); }
+      else { b.textContent = 'ĐUA!'; S.beat(true); S.cheer(); my.state = 'run'; my.want = 1.2; shout('run'); setTimeout(function () { if (race === my && my.state === 'run') { b.textContent = ''; then(); } }, 750); }
     })();
   }
   function mine() { return race.t.filter(function (t) { return t.me; })[0]; }
@@ -358,7 +368,7 @@
 
   // Bò chạy tới bảng điểm thì câu hỏi mở ra
   function approach() {
-    var R = race; R.busy = true; R.want = 1; R.sign = { x: VW + 90, t: 0, dur: 1.05, pts: R.cfg.pts, then: function () { if (race === R && R.state === 'run') ask(); } };
+    var R = race; R.busy = true; R.want = 1.3; R.sign = { x: VW + 90, t: 0, dur: 1.05, pts: R.cfg.pts, then: function () { if (race === R && R.state === 'run') ask(); } };
     $('.panel').innerHTML = '<div class="qwrap"><h2>' + numOf(R) + '</h2><p class="sub">Câu này ' + R.cfg.pts + ' điểm.</p></div>';
   }
   function ask() {
@@ -380,7 +390,7 @@
     var bar = $('.timer i'), box = $('.timer'), sec = $('#sec'), end = performance.now() + R.cfg.sec * 1000;
     clearInterval(timer); timer = setInterval(function () {
       if (race !== R) return clearInterval(timer);
-      var l = Math.max(0, end - performance.now()), q = l / R.cfg.sec / 1000; R.want = 0.35 + 0.6 * q; // càng nghĩ lâu bò càng chậm lại
+      var l = Math.max(0, end - performance.now()), q = l / R.cfg.sec / 1000; R.want = 0.6 + 0.5 * q; // càng nghĩ lâu bò càng chậm lại
       bar.style.transform = 'scaleX(' + q + ')'; sec.textContent = Math.ceil(l / 1000) + ' giây'; box.className = 'timer' + (l < 5000 ? ' low' : ''); if (!l) answer(-1);
     }, 100);
   }
@@ -399,32 +409,35 @@
         m.goal += v * pace; head = R.use === 'x2' ? 'Đúng rồi! Bò chạy nhanh gấp đôi.' : R.use === 'half' ? 'Đúng rồi!' : left > 0.6 ? 'Đúng và nhanh! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi!' : 'Đúng, nhưng hơi chậm.';
       } else {
         var why = o < 0 ? 'Hết giờ. ' : 'Chưa đúng. ';
-        if (R.use === 'half') { m.goal += v * 0.55; m.fx = { kind: 'wobble', t: 0, dur: 1.2 }; lost = 1.2; head = why + 'Bò chậm lại.'; }
+        if (R.use === 'half') { m.goal += v * 0.3; m.fx = { kind: 'wobble', t: 0, dur: 1.2 }; lost = 1.2; head = why + 'Bò chậm lại, tuột ra sau.'; }
         else {
-          lost = C.lost * (R.use === 'x2' ? 2 : 1); m.goal += v * (R.use === 'x2' ? Math.max(0, 0.7 * (1 - lost / 5)) : C.wrong);
+          lost = C.lost * (R.use === 'x2' ? 2 : 1); m.goal += R.use === 'x2' ? 0 : v * C.wrong;
           var kind = R.use === 'x2' ? 'fall' : C.fx; m.fx = { kind: kind, t: 0, dur: lost };
-          head = why + (kind === 'fall' ? 'Người điều khiển bị té.' : kind === 'off' ? 'Bò chạy lệch đường.' : 'Bò loạng choạng.');
+          head = why + (kind === 'fall' ? 'Người điều khiển bị té, bò tuột lại phía sau.' : kind === 'off' ? 'Bò chạy lệch đường, tuột lại phía sau.' : 'Bò loạng choạng, tuột lại phía sau.');
         }
       }
       R.t.forEach(function (t) { if (t.me) return; var p = t.plan[R.i]; t.goal = p.to; if (p.bad && !t.fx) t.fx = { kind: C.id === 1 ? 'wobble' : 'off', t: 0, dur: 1.6 }; });
       $('#sc').textContent = R.score + ' điểm';
     }
-    if (ok) S.ok(); else S.no(); R.want = ok ? (R.use === 'x2' ? 2.1 : 0.85 + 0.55 * left) : 0.3;
+    if (ok) S.ok(); else S.no();
+    R.want = ok ? (R.use === 'x2' ? 2.4 : 1.2 + 0.6 * left) : 1.7; // sai: cả đoàn vẫn phóng đi, bỏ bò của bạn lại
+    var behind = ok ? 0 : Math.max(lost, 2.4); m.hold = behind;
     marks(o); var now = rankNow(), ahead = R.t.filter(function (t) { return !t.me && t.goal > m.goal; }).sort(function (a, b) { return a.goal - b.goal; })[0];
     cry = !ok ? 'fall' : R.i >= R.cfg.n - 2 ? 'near' : now > before || left < 0.25 ? 'slow' : now < before || (ahead && ahead.goal - m.goal < 0.9) ? 'pass' : 'run';
     setTimeout(function () { if (race === R && R.busy && R.state === 'run') shout(cry); }, ok ? 250 : 650);
-    var rk = $('#rk'); rk.hidden = false; rk.textContent = 'Hạng ' + now;
+    var rk = $('#rk'); rk.hidden = false; rk.textContent = behind ? 'Tuột lại!' : 'Hạng ' + now;
+    if (behind) setTimeout(function () { if (race === R && R.state === 'run' && rk.isConnected) rk.textContent = 'Hạng ' + rankNow(); }, behind * 1000);
     feedback(ok, head, x, 'Tiếp'); var nx = $('#nx'), gone = false, open = performance.now() + lost * 1000;
     var go = function () { if (gone || race !== R || R.state !== 'run' || performance.now() < open - 30) return; gone = true; R.i++; if (R.i < R.qs.length) approach(); else if (R.cup) R.wait(); else sprint(); };
     nx.onclick = go; setTimeout(go, ok ? 1900 : Math.max(8000, lost * 1000 + 2500));
-    if (lost) { nx.disabled = true; nx.className = 'btn wait'; nx.textContent = 'Đang trở lại'; setTimeout(function () { if (race === R && !gone && nx.isConnected) { nx.disabled = false; nx.className = 'btn'; nx.textContent = 'Tiếp'; nx.focus({ preventScroll: true }); R.want = 0.8; } }, lost * 1000); }
+    if (lost) { nx.disabled = true; nx.className = 'btn wait'; nx.textContent = 'Đang trở lại'; setTimeout(function () { if (race === R && !gone && nx.isConnected) { nx.disabled = false; nx.className = 'btn'; nx.textContent = 'Tiếp'; nx.focus({ preventScroll: true }); R.want = 1.6; } }, lost * 1000); }
   }
   addEventListener('keydown', function (e) {
     if (!keyPick || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || (race && race.busy) || !$('.opt')) return; var i = 'abcd'.indexOf(e.key.toLowerCase()); if (i < 0) i = '1234'.indexOf(e.key); if (i >= 0) { Snd.wake(); keyPick(i); }
   });
   function sprint() {
     var R = race, s = R.t.slice().sort(function (a, b) { return b.goal - a.goal; }); s.forEach(function (t, i) { t.rank = i + 1; });
-    R.rank = mine().rank; R.st = 0; R.want = 1.4; R.state = 'sprint'; $('#rk').textContent = 'Nước rút!'; shout('near');
+    R.rank = mine().rank; R.st = 0; R.v0 = Math.max(R.speed, 1.6); R.state = 'sprint'; $('#rk').textContent = 'Nước rút!'; shout('near');
     $('.panel').innerHTML = '<div class="qwrap"><h2>Nước rút về đích</h2><p class="sub">Bạn đúng ' + R.right + '/' + R.cfg.n + ' câu, được ' + R.score + ' điểm.</p></div>'; S.beat(true);
     R.onEnd = result;
   }
@@ -492,7 +505,7 @@
       R = race = { cfg: CUP, cup: true, qs: qs || [], i: p0 ? p0.n : 0, right: p0 ? p0.right : 0, ms: p0 ? p0.ms : 0, wrong: [], score: 0, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true,
         t: order.map(function (i, l) { var p = cup.players[i]; return { team: p.team, lane: l, i: i, d: p.right, goal: p.right, me: i === my, label: i === my ? 'BẠN' : short(p.name) }; }) };
       R.push = function (n, right, ms) { var last = { n: n, right: right, ms: ms }; R.last = last; send(); };
-      R.wait = function () { R.want = 0.75; $('.panel').innerHTML = '<div class="qwrap"><h2>Bạn đã làm xong</h2><p class="sub">Đúng ' + R.right + '/' + CUP.n + ' câu. Chờ các bạn khác về đích.</p></div>'; if (cup.status === 'end') finish(); };
+      R.wait = function () { R.want = 1.1; $('.panel').innerHTML = '<div class="qwrap"><h2>Bạn đã làm xong</h2><p class="sub">Đúng ' + R.right + '/' + CUP.n + ' câu. Chờ các bạn khác về đích.</p></div>'; if (cup.status === 'end') finish(); };
       parts = []; mode = 'race';
       show('<div class="hud"><span class="pill">Siêu cúp khối ' + cup.grade + '</span><span class="pill rank" id="rk" hidden></span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2></div></div>', 'race');
       layout(); R.t.forEach(function (t) { spr(t.team); });
@@ -512,7 +525,7 @@
       if (ended) return; ended = true; clearInterval(timer);
       if (!R) return podium();
       R.busy = true; R.i = CUP.n; R.t.forEach(function (t) { var p = cup.players[t.i]; t.goal = p.right; t.rank = p.rank; });
-      $('#big').textContent = ''; var end = function () { R.st = 0; R.want = 1.4; R.state = 'sprint'; R.onEnd = podium; $('.panel').innerHTML = '<div class="qwrap"><h2>Nước rút về đích</h2></div>'; var k = $('#rk'); k.hidden = false; k.textContent = 'Nước rút!'; S.beat(true); };
+      $('#big').textContent = ''; var end = function () { R.st = 0; R.v0 = Math.max(R.speed, 1.6); R.state = 'sprint'; R.onEnd = podium; $('.panel').innerHTML = '<div class="qwrap"><h2>Nước rút về đích</h2></div>'; var k = $('#rk'); k.hidden = false; k.textContent = 'Nước rút!'; S.beat(true); };
       if (R.state === 'ready') setTimeout(end, 4000); else end();
     }
     function podium() {
