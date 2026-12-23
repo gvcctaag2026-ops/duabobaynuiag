@@ -1,5 +1,5 @@
 /* Lưu game vào máy để chơi khi mất mạng. Đổi số phiên bản mỗi lần cập nhật game. */
-var V = 'duabo-2';
+var V = 'duabo-3';
 var F = ['./', 'index.html', 'style.css', 'config.js', 'questions.js', 'bank.js', 'art.js', 'game.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'vendor/paytone-one-vietnamese-400-normal.woff2', 'vendor/paytone-one-latin-400-normal.woff2', 'vendor/be-vietnam-pro-vietnamese-500-normal.woff2', 'vendor/be-vietnam-pro-latin-500-normal.woff2', 'vendor/be-vietnam-pro-vietnamese-700-normal.woff2', 'vendor/be-vietnam-pro-latin-700-normal.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return c.addAll(F.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
