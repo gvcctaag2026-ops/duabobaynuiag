@@ -10,6 +10,9 @@
     { id: 3, name: 'Chặng chung kết', n: 10, pts: 50, sec: 40, place: 1, rivals: [0.66, 0.71, 0.78], lost: 4, wrong: 0, fx: 'fall', rule: 'Về nhất' }
   ];
   var RIVALS = [3, 4, 6]; // Song Ngưu 250$, Thanh Ngưu 300$, Hắc Ngưu 400$. Cặp cuối luôn dẫn đầu ba đối thủ
+  // Người chơi dùng trùng cặp bò với đối thủ thì đối thủ đổi sang cặp có giá gần nhất, để không có hai số giống nhau
+  var SWAP = { 3: 2, 4: 5, 6: 5 };
+  function rivals() { return RIVALS.map(function (t) { return t === me.team ? SWAP[t] : t; }); }
   var LEAD = 0.9, CATCH = 3, FAR = 2.4; // cặp dẫn đầu hơn hai cặp kia ít nhất LEAD; tuột lại FAR và phải đúng CATCH câu mới bằng cả đoàn
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -321,7 +324,7 @@
   function brief() {
     if (me.team == null) return shop();
     var R = ROUNDS[me.round]; sceneNo = me.round; race = null; setMode('idle');
-    show('<div class="card"><h2>Đường đua 30 câu</h2><p class="sub">Ba đối thủ dùng bò 250$, 300$ và 400$. Trả lời càng nhanh, bò chạy càng nhanh.</p><ul class="rounds">' +
+    show('<div class="card"><h2>Đường đua 30 câu</h2><p class="sub">Ba đối thủ dùng bò ' + rivals().map(function (t) { return A.TEAMS[t].price + '$'; }).join(', ').replace(/, (?=[^,]*$)/, ' và ') + '. Trả lời càng nhanh, bò chạy càng nhanh.</p><ul class="rounds">' +
       ROUNDS.map(function (r, i) { return '<li class="' + (i === me.round ? 'now' : i < me.round ? 'done' : '') + '"><span>' + r.name + '<small>Câu ' + (i * 10 + 1) + ' đến ' + (i * 10 + 10) + ', mỗi câu ' + r.pts + ' điểm</small></span><span>' + (i < me.round ? 'Đã qua' : r.rule) + '</span></li>'; }).join('') +
       '</ul><ul class="aids"><li><b>X2</b>Đúng thì chạy nhanh gấp đôi, sai thì té và mất thời gian gấp đôi.</li><li><b>X3</b>Chỉ có ở 3 câu cuối. Đúng thì chạy nhanh gấp ba, sai thì té lâu hơn nữa.</li><li><b>50:50</b>Bỏ hai phương án sai. Đúng thì chạy bình thường, sai thì chậm lại.</li></ul><p class="sub">Mỗi chặng được dùng mỗi quyền một lần. Sai một câu là bò tuột lại sau cả đoàn, phải đúng 3 câu mới đuổi kịp. Ở 3 câu cuối chỉ cần đúng 1 câu.</p><div class="row"><button class="btn" id="go">Xuất phát</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
     on('#go', start); on('#hm', home);
@@ -330,7 +333,7 @@
   function start() {
     var R = ROUNDS[me.round], qs = pick(me.grade, R);
     // Đường đua: bò của thí sinh ở làn gần nhất để dễ theo dõi
-    var teams = RIVALS.map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
+    var teams = rivals().map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
     teams[2].plan.forEach(function (p, i) { p.to = Math.max(p.to, teams[0].plan[i].to + LEAD, teams[1].plan[i].to + LEAD); });
     teams.push({ team: me.team, lane: 3, d: 0, goal: 0, own: 0, debt: 0, me: true });
     race = { cfg: R, t: teams, qs: qs, i: 0, right: 0, score: 0, wrong: [], aid: { x2: 1, x3: 1, half: 1 }, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true };
