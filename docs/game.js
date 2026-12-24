@@ -5,11 +5,12 @@
   // Một đường đua 30 câu chia ba chặng. rivals = mức chạy trung bình mỗi câu của ba đối thủ 250$, 300$, 400$ (chưa nhân tốc độ bò)
   // lost = số giây mất khi sai, wrong = quãng đường còn đi được khi sai so với một câu chuẩn
   var ROUNDS = [
-    { id: 1, name: 'Chặng sơ loại', n: 10, pts: 10, sec: 20, place: 2, rivals: [0.74, 0.83, 0.89], lost: 1.5, wrong: 0.2, fx: 'wobble', rule: 'Về nhất hoặc nhì' },
-    { id: 2, name: 'Chặng bán kết', n: 10, pts: 20, sec: 30, place: 1, rivals: [0.72, 0.77, 0.85], lost: 2.5, wrong: 0.1, fx: 'off', rule: 'Về nhất' },
-    { id: 3, name: 'Chặng chung kết', n: 10, pts: 50, sec: 40, place: 1, rivals: [0.72, 0.78, 0.85], lost: 4, wrong: 0, fx: 'fall', rule: 'Về nhất' }
+    { id: 1, name: 'Chặng sơ loại', n: 10, pts: 10, sec: 20, place: 2, rivals: [0.68, 0.76, 0.82], lost: 1.5, wrong: 0.2, fx: 'wobble', rule: 'Về nhất hoặc nhì' },
+    { id: 2, name: 'Chặng bán kết', n: 10, pts: 20, sec: 30, place: 1, rivals: [0.66, 0.70, 0.78], lost: 2.5, wrong: 0.1, fx: 'off', rule: 'Về nhất' },
+    { id: 3, name: 'Chặng chung kết', n: 10, pts: 50, sec: 40, place: 1, rivals: [0.66, 0.71, 0.78], lost: 4, wrong: 0, fx: 'fall', rule: 'Về nhất' }
   ];
-  var RIVALS = [3, 4, 6]; // Song Ngưu 250$, Thanh Ngưu 300$, Hắc Ngưu 400$
+  var RIVALS = [3, 4, 6]; // Song Ngưu 250$, Thanh Ngưu 300$, Hắc Ngưu 400$. Cặp cuối luôn dẫn đầu ba đối thủ
+  var LEAD = 0.9, CATCH = 3, FAR = 2.4; // cặp dẫn đầu hơn hai cặp kia ít nhất LEAD; tuột lại FAR và phải đúng CATCH câu mới bằng cả đoàn
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   /* ---- lưu trên máy ---- */
@@ -145,7 +146,7 @@
     var low = Math.min.apply(0, R.t.filter(function (t) { return !t.me; }).map(function (t) { return t.d; }));
     R.t.forEach(function (t) {
       t.d += (t.goal - t.d) * Math.min(1, dt * 1.6);
-      // Trả lời sai: bò của người chơi tuột ra sau cả đoàn một lúc, rồi mới đuổi lên lại
+      // Siêu cúp, trả lời sai: bò của người chơi tuột ra sau cả đoàn một lúc, rồi mới đuổi lên lại
       if (t.hold > 0) t.hold -= dt;
       var back = t.hold > 0 && R.state === 'run' ? Math.max(0, t.d - low) + 1.6 : 0; t.lag = (t.lag || 0) + (back - (t.lag || 0)) * Math.min(1, dt * (back ? 3.2 : 1)); t.at = t.d - t.lag;
     });
@@ -322,15 +323,16 @@
     var R = ROUNDS[me.round]; sceneNo = me.round; race = null; setMode('idle');
     show('<div class="card"><h2>Đường đua 30 câu</h2><p class="sub">Ba đối thủ dùng bò 250$, 300$ và 400$. Trả lời càng nhanh, bò chạy càng nhanh.</p><ul class="rounds">' +
       ROUNDS.map(function (r, i) { return '<li class="' + (i === me.round ? 'now' : i < me.round ? 'done' : '') + '"><span>' + r.name + '<small>Câu ' + (i * 10 + 1) + ' đến ' + (i * 10 + 10) + ', mỗi câu ' + r.pts + ' điểm</small></span><span>' + (i < me.round ? 'Đã qua' : r.rule) + '</span></li>'; }).join('') +
-      '</ul><ul class="aids"><li><b>X2</b>Đúng thì chạy nhanh gấp đôi, sai thì té và mất thời gian gấp đôi.</li><li><b>50:50</b>Bỏ hai phương án sai. Đúng thì chạy bình thường, sai thì chậm lại.</li></ul><p class="sub">Mỗi chặng được dùng mỗi quyền một lần.</p><div class="row"><button class="btn" id="go">Xuất phát</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
+      '</ul><ul class="aids"><li><b>X2</b>Đúng thì chạy nhanh gấp đôi, sai thì té và mất thời gian gấp đôi.</li><li><b>50:50</b>Bỏ hai phương án sai. Đúng thì chạy bình thường, sai thì chậm lại.</li></ul><p class="sub">Mỗi chặng được dùng mỗi quyền một lần. Sai một câu là bò tuột lại sau cả đoàn, phải đúng 3 câu mới đuổi kịp.</p><div class="row"><button class="btn" id="go">Xuất phát</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
     on('#go', start); on('#hm', home);
   }
   function muteLabel() { return Snd.mute ? 'Bật tiếng' : 'Tắt tiếng'; }
   function start() {
     var R = ROUNDS[me.round], qs = pick(me.grade, R);
     // Đường đua: bò của thí sinh ở làn gần nhất để dễ theo dõi
-    var teams = RIVALS.map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06)) }; });
-    teams.push({ team: me.team, lane: 3, d: 0, goal: 0, me: true });
+    var teams = RIVALS.map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
+    teams[2].plan.forEach(function (p, i) { p.to = Math.max(p.to, teams[0].plan[i].to + LEAD, teams[1].plan[i].to + LEAD); });
+    teams.push({ team: me.team, lane: 3, d: 0, goal: 0, own: 0, debt: 0, me: true });
     race = { cfg: R, t: teams, qs: qs, i: 0, right: 0, score: 0, wrong: [], aid: { x2: 1, half: 1 }, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true };
     parts = []; mode = 'race';
     show('<div class="hud"><span class="pill">' + R.name + '</span><span class="pill rank" id="rk" hidden></span><span class="pill" id="sc">0 điểm</span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="cry" id="cry" aria-hidden="true"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2><p class="sub">Chọn đáp án bằng cách chạm, hoặc bấm phím A, B, C, D.</p></div></div>', 'race');
@@ -339,16 +341,16 @@
     count(race, approach);
   }
   // Lộ trình của đối thủ: ngẫu nhiên từng câu, có câu bị chậm, nhưng tổng luôn bằng mức định trước
-  function plan(R, total) {
+  function plan(R, total, steady) {
     var a = [], s = 0, i; for (i = 0; i < R.n; i++) a.push(0.85 + Math.random() * 0.4);
-    shuffle(a.map(function (_, k) { return k; })).slice(0, 1 + (Math.random() * 2 | 0)).forEach(function (k) { a[k] = 0.35; });
+    if (!steady) shuffle(a.map(function (_, k) { return k; })).slice(0, 1 + (Math.random() * 2 | 0)).forEach(function (k) { a[k] = 0.35; });
     a.forEach(function (v) { s += v; }); var acc = 0; return a.map(function (v) { acc += v / s * total; return { to: acc, bad: v === 0.35 }; });
   }
   function count(my, then) {
     var n = 3; (function cd() {
       if (race !== my) return; var b = $('#big'); b.style.top = VH * 0.3 + 'px'; if (side()) b.style.right = '52%'; b.className = 'big'; void b.offsetWidth; b.className = 'big pop';
       if (n > 0) { b.textContent = n--; S.beat(); setTimeout(cd, 800); }
-      else { b.textContent = 'ĐUA!'; S.beat(true); S.cheer(); my.state = 'run'; my.want = 1.2; shout('run'); setTimeout(function () { if (race === my && my.state === 'run') { b.textContent = ''; then(); } }, 750); }
+      else { b.textContent = 'ĐUA!'; S.beat(true); S.cheer(); my.state = 'run'; my.want = 1.2; if (!my.cup) my.t[2].goal = LEAD; shout('run'); setTimeout(function () { if (race === my && my.state === 'run') { b.textContent = ''; then(); } }, 750); }
     })();
   }
   function mine() { return race.t.filter(function (t) { return t.me; })[0]; }
@@ -403,25 +405,30 @@
       R.ms += Math.min(C.sec * 1000, performance.now() - R.asked); R.push(R.i + 1, R.right, Math.round(R.ms));
       head = ok ? 'Đúng rồi!' : o < 0 ? 'Hết giờ.' : 'Chưa đúng.';
     } else {
+      R.t.forEach(function (t) { if (t.me) return; var p = t.plan[R.i]; t.goal = p.to; if (p.bad && !t.fx) t.fx = { kind: C.id === 1 ? 'wobble' : 'off', t: 0, dur: 1.6 }; });
       var v = A.TEAMS[m.team].v, pace = 0.7 + 0.6 * left; // trả lời ngay: 1,3; sát giờ: 0,7
       if (ok) {
         R.score += C.pts; if (R.use === 'half') pace = 1; if (R.use === 'x2') { pace *= 2; R.boost = 2.2; S.boost(); }
-        m.goal += v * pace; head = R.use === 'x2' ? 'Đúng rồi! Bò chạy nhanh gấp đôi.' : R.use === 'half' ? 'Đúng rồi!' : left > 0.6 ? 'Đúng và nhanh! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi!' : 'Đúng, nhưng hơi chậm.';
+        m.own += v * pace; head = R.use === 'x2' ? 'Đúng rồi! Bò chạy nhanh gấp đôi.' : R.use === 'half' ? 'Đúng rồi!' : left > 0.6 ? 'Đúng và nhanh! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi!' : 'Đúng, nhưng hơi chậm.';
       } else {
         var why = o < 0 ? 'Hết giờ. ' : 'Chưa đúng. ';
-        if (R.use === 'half') { m.goal += v * 0.3; m.fx = { kind: 'wobble', t: 0, dur: 1.2 }; lost = 1.2; head = why + 'Bò chậm lại, tuột ra sau.'; }
+        if (R.use === 'half') { m.own += v * 0.3; m.fx = { kind: 'wobble', t: 0, dur: 1.2 }; lost = 1.2; head = why + 'Bò chậm lại, tuột ra sau.'; }
         else {
-          lost = C.lost * (R.use === 'x2' ? 2 : 1); m.goal += R.use === 'x2' ? 0 : v * C.wrong;
+          lost = C.lost * (R.use === 'x2' ? 2 : 1); m.own += R.use === 'x2' ? 0 : v * C.wrong;
           var kind = R.use === 'x2' ? 'fall' : C.fx; m.fx = { kind: kind, t: 0, dur: lost };
           head = why + (kind === 'fall' ? 'Người điều khiển bị té, bò tuột lại phía sau.' : kind === 'off' ? 'Bò chạy lệch đường, tuột lại phía sau.' : 'Bò loạng choạng, tuột lại phía sau.');
         }
       }
-      R.t.forEach(function (t) { if (t.me) return; var p = t.plan[R.i]; t.goal = p.to; if (p.bad && !t.fx) t.fx = { kind: C.id === 1 ? 'wobble' : 'off', t: 0, dur: 1.6 }; });
+      // own là quãng đường tự chạy được. Sai một câu thì rơi xuống sau cả đoàn, phải đúng đủ CATCH câu mới bằng lại
+      var pack = [R.t[0].goal, R.t[1].goal], owed = m.debt, togo = C.n - R.i - 1;
+      if (!ok) { m.debt = CATCH; if (togo >= CATCH) head += ' Đúng ' + CATCH + ' câu nữa mới đuổi kịp.'; }
+      else if (owed) { m.debt--; if (!m.debt) m.own = Math.min(R.t[2].goal + 0.05, Math.max(m.own, Math.max(pack[0], pack[1]) - 0.1)); head = 'Đúng rồi! ' + (m.debt ? 'Bò đang đuổi theo' + (togo >= m.debt ? ', đúng ' + m.debt + ' câu nữa là kịp.' : '.') : 'Bò đã đuổi kịp cả đoàn.'); }
+      m.goal = m.debt ? Math.min(pack[0], pack[1]) - FAR * m.debt / CATCH : m.own;
       $('#sc').textContent = R.score + ' điểm';
     }
     if (ok) S.ok(); else S.no();
     R.want = ok ? (R.use === 'x2' ? 2.4 : 1.2 + 0.6 * left) : 1.7; // sai: cả đoàn vẫn phóng đi, bỏ bò của bạn lại
-    var behind = ok ? 0 : Math.max(lost, 2.4); m.hold = behind;
+    var behind = ok ? 0 : Math.max(lost, 2.4); if (R.cup) m.hold = behind;
     marks(o); var now = rankNow(), ahead = R.t.filter(function (t) { return !t.me && t.goal > m.goal; }).sort(function (a, b) { return a.goal - b.goal; })[0];
     cry = !ok ? 'fall' : R.i >= R.cfg.n - 2 ? 'near' : now > before || left < 0.25 ? 'slow' : now < before || (ahead && ahead.goal - m.goal < 0.9) ? 'pass' : 'run';
     setTimeout(function () { if (race === R && R.busy && R.state === 'run') shout(cry); }, ok ? 250 : 650);
