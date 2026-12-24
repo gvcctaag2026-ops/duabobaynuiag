@@ -291,15 +291,44 @@
     c.restore();
   }
 
-  function cup(c, x, y, s) {
+  // Người nhận giải nhìn thẳng, gốc (0,0) là chỗ đứng. o.lift: nâng cúp bằng hai tay, o.cup: cầm cúp một tay, o.wave: vẫy tay
+  function rider(c, t, p, o) {
+    function limb(pts, col, w) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); pts.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke(); }
+    function arm(d, ex, ey, hx, hy) { limb([[d * 17, -104], [ex, ey]], t.shirt, 12); limb([[ex, ey], [hx, hy]], t.skin, 9); c.fillStyle = t.skin; c.beginPath(); c.arc(hx, hy, 6, 0, TAU); c.fill(); }
+    var w = Math.sin(p * 5) * 6;
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.fillStyle = 'rgba(30,18,8,.25)'; c.beginPath(); c.ellipse(0, 0, 32, 5, 0, 0, TAU); c.fill();
+    limb([[-9, -58], [-11, -14]], t.pants, 15); limb([[9, -58], [11, -14]], t.pants, 15);
+    limb([[-11, -13], [-12, -5], [-17, -4]], t.skin, 8); limb([[11, -13], [12, -5], [17, -4]], t.skin, 8);
+    if (o.cup) arm(1, 32, -84, 36, -98); else if (!o.lift) arm(1, 25, -80, 24, -58);
+    if (!o.lift) { if (o.wave) arm(-1, -33, -122, -36 + w, -148); else arm(-1, -25, -80, -24, -58); }
+    c.fillStyle = t.shirt; c.beginPath(); c.moveTo(-19, -54); c.quadraticCurveTo(-20, -84, -21, -106); c.quadraticCurveTo(0, -118, 21, -106); c.quadraticCurveTo(20, -84, 19, -54); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(-19, -58, 38, 5);
+    c.fillStyle = t.skin; c.fillRect(-6, -119, 12, 12);
+    c.beginPath(); c.ellipse(-15, -130, 3.5, 5, 0, 0, TAU); c.ellipse(15, -130, 3.5, 5, 0, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(0, -130, 15, 17, 0, 0, TAU); c.fill();
+    c.fillStyle = '#1a1210'; c.beginPath(); c.arc(0, -134, 16, Math.PI, TAU); c.quadraticCurveTo(8, -140, 0, -139); c.quadraticCurveTo(-8, -140, -16, -134); c.closePath(); c.fill();
+    c.beginPath(); c.arc(-5.5, -130, 1.9, 0, TAU); c.arc(5.5, -130, 1.9, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, -124.5, 5.5, 0, Math.PI); c.closePath(); c.fill();
+    if (t.hat) { c.fillStyle = t.hat; c.beginPath(); c.arc(0, -137, 16.5, Math.PI, TAU); c.closePath(); c.fill(); c.beginPath(); c.ellipse(0, -137, 18, 3.6, 0, 0, TAU); c.fill(); }
+    if (t.scarf) { c.strokeStyle = t.scarf; c.lineWidth = 6; c.beginPath(); c.arc(0, -137, 14, Math.PI * 1.02, TAU * 0.99); c.stroke(); c.strokeStyle = '#f4efe6'; c.lineWidth = 1.6; c.beginPath(); c.arc(0, -137, 14, Math.PI * 1.02, TAU * 0.99); c.stroke(); }
+    if (o.wreath > 0) { c.save(); c.globalAlpha = Math.min(1, o.wreath * 2); c.translate(0, -92 - (1 - o.wreath) * 90); c.scale(0.62, 0.62); wreath(c, 0, 0, 27, 36, 0); c.restore(); }
+    if (o.lift) { arm(-1, -34, -128, -23, -166); arm(1, 34, -128, 23, -166); }
+    if (o.lift) cup(c, 0, -164, 0.62); else if (o.cup) cup(c, 37, -96, 0.38, o.cup);
+    c.restore();
+  }
+
+  var METAL = { gold: ['#b87a10', '#ffe48a', '#f2b632', '#a86a08', '#d99a1c', '#fff0b3', '#c08416'], silver: ['#7f8a94', '#ffffff', '#c9d1d8', '#737d87', '#a9b3bc', '#f4f7f9', '#8f9aa4'], bronze: ['#7c421a', '#f3bd8c', '#cd7f3e', '#6e3813', '#b06a30', '#f7cfa8', '#8a4c20'] };
+  function cup(c, x, y, s, metal) {
+    var m = METAL[metal || 'gold'];
     c.save(); c.translate(x, y); c.scale(s, s);
     var g = c.createLinearGradient(-40, 0, 40, 0);
-    g.addColorStop(0, '#b87a10'); g.addColorStop(0.35, '#ffe48a'); g.addColorStop(0.6, '#f2b632'); g.addColorStop(1, '#a86a08');
-    c.strokeStyle = '#d99a1c'; c.lineWidth = 8;
+    g.addColorStop(0, m[0]); g.addColorStop(0.35, m[1]); g.addColorStop(0.6, m[2]); g.addColorStop(1, m[3]);
+    c.strokeStyle = m[4]; c.lineWidth = 8;
     c.beginPath(); c.ellipse(-38, -88, 17, 21, 0, 0, TAU); c.stroke(); c.beginPath(); c.ellipse(38, -88, 17, 21, 0, 0, TAU); c.stroke();
     c.fillStyle = g; c.beginPath(); c.moveTo(-40, -118); c.lineTo(40, -118); c.bezierCurveTo(40, -70, 24, -54, 8, -48); c.lineTo(8, -28); c.lineTo(24, -18); c.lineTo(-24, -18); c.lineTo(-8, -28); c.lineTo(-8, -48); c.bezierCurveTo(-24, -54, -40, -70, -40, -118); c.closePath(); c.fill();
-    c.fillStyle = '#fff0b3'; c.beginPath(); c.ellipse(0, -118, 40, 7, 0, 0, TAU); c.fill();
-    c.fillStyle = '#c08416'; c.beginPath(); c.ellipse(0, -117, 34, 4.5, 0, 0, TAU); c.fill();
+    c.fillStyle = m[5]; c.beginPath(); c.ellipse(0, -118, 40, 7, 0, 0, TAU); c.fill();
+    c.fillStyle = m[6]; c.beginPath(); c.ellipse(0, -117, 34, 4.5, 0, 0, TAU); c.fill();
     c.fillStyle = '#6b1a14'; c.fillRect(-30, -18, 60, 18);
     c.fillStyle = '#fff7dc'; c.beginPath();
     for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 14; c.lineTo(Math.cos(a) * r, -88 + Math.sin(a) * r); }
@@ -475,5 +504,5 @@
     var a = mk(170 * scale, 200 * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(85 + 183, 130 + 55); driver(c, 1, TEAMS[i], false, 'man'); return a;
   }
   function drawMan(c, img, x, y, k, rot) { c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(img, -85 * k, -130 * k, 170 * k, 200 * k); c.restore(); }
-  window.Art = { TEAMS: TEAMS, plate: plate, shortName: shortName, shortNames: shortNames, team: team, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
+  window.Art = { TEAMS: TEAMS, plate: plate, shortName: shortName, shortNames: shortNames, team: team, rider: rider, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
 })();

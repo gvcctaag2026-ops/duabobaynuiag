@@ -76,7 +76,7 @@
   function spr(i, fallen) { var k = i + (fallen ? 'f' : ''); if (!sprCache[k]) sprCache[k] = A.sprites(i, sprK(), fallen); return sprCache[k]; }
   function manImg(i) { return manCache[i] || (manCache[i] = A.man(i, sprK())); }
 
-  var winTeam = null, winName = '', race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
+  var winTeam = null, winName = '', cere = null, race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
   function splash(x, y, k, n) { if (calm) return; for (var i = 0; i < n && parts.length < 160; i++) parts.push({ x: x + (Math.random() - 0.5) * 60 * k, y: y - 4 * k, vx: -(60 + Math.random() * 190) * k, vy: -(70 + Math.random() * 190) * k, r: (1.5 + Math.random() * 4) * k, t: 0, y0: y, c: Math.random() < 0.5 ? '#7a5b41' : (Math.random() < 0.5 ? '#c9b79b' : '#5c422d') }); }
   function drawParts(dt) {
     for (var i = parts.length - 1; i >= 0; i--) {
@@ -181,16 +181,55 @@
     R.t.forEach(function (t) { if (t.px < VW + 60 * t.pk) A.plate(ctx, t.px + 34 * t.pk, t.py - 170 * t.pk, t.name, Math.max(11.5, 21 * t.pk), t.me, 0, t.px + 34 * t.pk > VW ? 1e6 : VW); });
     if (R.state === 'sprint' && R.st > 4.6 && !R.over) { R.over = true; R.onEnd(); }
   }
+  // Lễ trao giải siêu cúp: xướng tên từ hạng tư lên hạng nhất, từng bạn bước lên bục, nhận vòng hoa rồi nhận cúp
+  var CALL = [0, 5.6, 3.8, 2.2, 0.7]; // giây bắt đầu xướng tên của mỗi hạng
+  function ease(x) { x = Math.max(0, Math.min(1, x)); return 1 - Math.pow(1 - x, 3); }
+  function drawCere(dt) {
+    var e = cere, C = 142, H = [0, 118, 88, 64, 42], X = [0, -0.5, -1.5, 0.5, 1.5], n = e.l.length, box = ui.querySelector('.win'), r = box ? box.getBoundingClientRect() : { left: 0, top: VH };
+    e.t += dt; if (calm) e.t = 99;
+    var side = r.left > VW * 0.4, w = side ? r.left : VW, base = Math.min(side ? VH - 16 : r.top - 12, VH * 0.86);
+    var k = Math.max(0.3, Math.min(w / (4 * C + 36), (base - 8) / 412, 1.5)), ox = w > (4 * C + 380) * k, x0 = w / 2 + (ox ? 165 * k : 0);
+    var t1 = e.t - CALL[1];
+    if (ox && t1 > 0) { ctx.save(); ctx.translate(x0 - (2 * C + 175) * k - (1 - ease(t1 / 1.2)) * w * 0.5, base); ctx.scale(k, k); A.team(ctx, e.l[0].team, clock * 1.5, { still: true, wreath: true, noDriver: true }); ctx.restore(); }
+    ctx.save(); ctx.translate(x0, base); ctx.scale(k, k); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (t1 > 0 && !calm) { // hào quang sau lưng nhà vô địch
+      ctx.save(); ctx.translate(X[1] * C, -36 - H[1] - 130); ctx.rotate(clock * 0.25); ctx.globalAlpha = 0.45 * ease(t1); ctx.fillStyle = '#fff3c0';
+      for (var i = 0; i < 12; i++) { ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-17, -165); ctx.lineTo(17, -165); ctx.closePath(); ctx.fill(); } ctx.restore();
+    }
+    e.l.forEach(function (p, i) { // người đứng trước, bục vẽ sau để thấy bạn ấy bước từ sau bục lên
+      var t = e.t - CALL[i + 1]; if (t <= 0) return; var a = ease(t / 0.7), y = -36 - H[i + 1], hop = i || calm ? 0 : Math.abs(Math.sin(clock * 3.2)) * 7 * ease(t - 2);
+      ctx.save(); ctx.beginPath(); ctx.rect(X[i + 1] * C - C, y - 600, 2 * C, 602 + 4); ctx.clip();
+      ctx.translate(X[i + 1] * C, y + (1 - a) * 175 - hop);
+      A.rider(ctx, A.TEAMS[p.team], calm ? 0 : clock + i, { wreath: ease((t - 0.7) / 0.5), lift: !i && t > 1.4, cup: t > 1.4 && [0, 'silver', 'bronze'][i], wave: t > 1.4 }); ctx.restore();
+    });
+    e.l.forEach(function (p, i) {
+      var h = H[i + 1], x = X[i + 1] * C, m = ['#f2b632', '#cfd6dc', '#d08a4c', '#e9dcc0'][i];
+      ctx.fillStyle = i ? '#8f1a20' : '#b01822'; ctx.fillRect(x - C / 2 + 1, -36 - h, C - 2, h); ctx.fillStyle = 'rgba(0,0,0,.14)'; ctx.fillRect(x + C / 2 - 12, -36 - h, 11, h);
+      ctx.fillStyle = m; ctx.fillRect(x - C / 2 - 3, -36 - h, C + 6, 9);
+      ctx.font = Math.min(58, h * 0.68) + 'px "Paytone One",sans-serif'; ctx.fillText(i + 1, x, -36 - h / 2 + 6);
+    });
+    ctx.fillStyle = '#17306f'; ctx.fillRect(-2 * C - 10, -36, 4 * C + 20, 36); ctx.fillStyle = '#f2b632'; ctx.fillRect(-2 * C - 10, -36, 4 * C + 20, 3);
+    e.l.forEach(function (p, i) {
+      if (e.t < CALL[i + 1]) return; var f = 23; ctx.font = '700 ' + f + 'px "Be Vietnam Pro",sans-serif'; f = Math.min(f, f * (C - 10) / ctx.measureText(e.names[i]).width);
+      ctx.font = '700 ' + f + 'px "Be Vietnam Pro",sans-serif'; ctx.fillStyle = p.me ? '#ffd25c' : '#fff'; ctx.fillText(e.names[i], X[i + 1] * C, -16);
+    });
+    ctx.restore();
+    while (e.next > 0 && e.t >= CALL[e.next]) { var q = e.next--; if (q <= n) e.call(q); }
+    if (t1 > 0.8) confetti(dt);
+  }
   function drawWin(dt) {
+    if (cere) return drawCere(dt);
     var k = Math.min(VW / 620, VH / 620, 1.3), y = Math.min(VH * 0.5, VH - 330) , x = VW * 0.5 + 10 * k;
     if (y < 215 * k) k = Math.max(0.5, y / 215);
     ctx.fillStyle = '#b01822'; ctx.fillRect(VW / 2 - 300 * k, y + 2, 600 * k, 20 * k); ctx.fillStyle = '#f2b632'; ctx.fillRect(VW / 2 - 300 * k, y + 2, 600 * k, 4 * k);
     ctx.save(); ctx.translate(x - 40 * k, y); ctx.scale(k, k); A.team(ctx, winTeam == null ? me.team : winTeam, clock * 1.5, { name: A.shortName(winName || (me && me.name)), mine: true, still: true, wreath: true }); ctx.restore();
     A.cup(ctx, x + 195 * k, y, k * (calm ? 1 : 1 + Math.sin(clock * 3) * 0.03));
-    if (!calm) {
-      if (conf.length < 90) conf.push({ x: Math.random() * VW, y: -10, v: 60 + Math.random() * 120, a: Math.random() * 6, c: ['#d8232a', '#f2b632', '#1e9ed8', '#2f9f5a', '#fff'][Math.random() * 5 | 0] });
-      conf.forEach(function (p) { p.y += p.v * dt; p.a += dt * 4; if (p.y > VH) { p.y = -10; p.x = Math.random() * VW; } ctx.save(); ctx.translate(p.x + Math.sin(p.a) * 12, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-4, -2.5 * Math.cos(p.a), 8, 5); ctx.restore(); });
-    }
+    confetti(dt);
+  }
+  function confetti(dt) {
+    if (calm) return;
+    if (conf.length < 90) conf.push({ x: Math.random() * VW, y: -10, v: 60 + Math.random() * 120, a: Math.random() * 6, c: ['#d8232a', '#f2b632', '#1e9ed8', '#2f9f5a', '#fff'][Math.random() * 5 | 0] });
+    conf.forEach(function (p) { p.y += p.v * dt; p.a += dt * 4; if (p.y > VH) { p.y = -10; p.x = Math.random() * VW; } ctx.save(); ctx.translate(p.x + Math.sin(p.a) * 12, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-4, -2.5 * Math.cos(p.a), 8, 5); ctx.restore(); });
   }
 
   /* ---- màn hình ---- */
@@ -205,7 +244,7 @@
     e.textContent = s; e.className = 'cry'; e.style.top = Math.round(VH - e.offsetHeight - 6) + 'px'; void e.offsetWidth; e.className = 'cry on ' + (kind === 'fall' || kind === 'slow' ? 'low' : '');
   }
   function login(msg) {
-    sceneNo = 0; race = null; winTeam = null; winName = ''; Snd.crowd(0); setMode('idle');
+    sceneNo = 0; race = null; winTeam = null; winName = ''; cere = null; Snd.crowd(0); setMode('idle');
     var cls = param('lop'), kh = +param('khoi') || 0; if (!(kh >= 6 && kh <= 12)) kh = 0;
     show('<form class="card" id="f"><h1 class="brand">Đua bò Tiếng Anh</h1><p class="sub">' + (msg ? esc(msg) : 'Làm bài kiếm tiền, mua bò, rồi đua về đích.') + '</p>' +
       '<label for="n">Họ và tên</label><input type="text" id="n" maxlength="60" autocomplete="name" placeholder="Nguyễn Văn An">' +
@@ -461,7 +500,7 @@
     var rev = R.wrong.length ? '<details><summary>Xem lại ' + R.wrong.length + ' câu sai</summary>' + R.wrong.map(function (w) { return '<div class="rev"><p>' + esc(w.x.q) + '</p><p class="a">' + esc(w.x.o[0]) + '</p><p>' + (w.o >= 0 ? 'Bạn chọn: ' + esc(w.x.o[w.o]) + '. ' : 'Bạn chưa kịp chọn. ') + esc(w.x.e) + '</p></div>'; }).join('') + '</details>' : '';
     race = null; sceneNo = C.id - 1; Snd.crowd(0);
     if (champ) {
-      me.round = 0; keep(); setMode('win'); S.win(); Snd.shout('champ');
+      me.round = 0; keep(); cere = null; setMode('win'); S.win(); Snd.shout('champ');
       show('<div class="card win"><h1 class="brand">Vô địch!</h1><p class="sub">Ban tổ chức trao vòng nguyệt quế và cúp cho <strong>' + esc(me.name) + '</strong>, lớp ' + esc(me.cls) + ', cùng cặp bò ' + A.TEAMS[me.team].name + '. Bạn đúng ' + R.right + '/' + C.n + ' câu ở chặng cuối.</p>' + rev + '<div class="row"><button class="btn" id="go">Đua lại từ đầu</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
       on('#go', brief); on('#hm', home); return;
     }
@@ -540,8 +579,14 @@
       if (R.state === 'ready') setTimeout(end, 4000); else end();
     }
     function podium() {
-      var l = cup.players.slice().sort(function (a, b) { return a.rank - b.rank; }), w = l[0], won = my >= 0 && cup.players[my].rank === 1; race = null; shout('champ'); winTeam = w.team; winName = w.name; sceneNo = 2; setMode('win'); S.win();
-      show('<div class="card win"><h1 class="brand">' + (won ? 'Bạn đoạt siêu cúp!' : 'Siêu cúp khối ' + cup.grade) + '</h1><p class="sub"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="' + (p === cup.players[my] ? 'me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol></div>');
+      var l = cup.players.map(function (p, i) { return Object.assign({ me: i === my }, p); }).sort(function (a, b) { return a.rank - b.rank; }), w = l[0]; race = null; winTeam = w.team; winName = w.name; sceneNo = 2; conf = [];
+      show('<div class="card win gala"><h1 class="brand">Lễ trao giải siêu cúp khối ' + cup.grade + '</h1><p class="sub wait" id="ws"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="wait' + (p.me ? ' me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol></div>');
+      cere = { l: l, names: A.shortNames(l), t: 0, next: 4, call: function (q) {
+        var li = document.querySelectorAll('.podium li')[q - 1]; if (li) li.classList.remove('wait');
+        if (q > 1) { S.drum(); if (!calm) S.cheer(); return; }
+        var s = $('#ws'); if (s) s.classList.remove('wait'); if (w.me) $('.win h1').textContent = 'Bạn đoạt siêu cúp!'; shout('champ'); S.win();
+      } };
+      setMode('win');
       me = load('me', null);
     }
     var seat = load('cupseat', null);
