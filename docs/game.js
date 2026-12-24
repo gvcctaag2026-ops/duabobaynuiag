@@ -44,7 +44,7 @@
   function flush() {
     var q = load('queue', []); if (!window.API_URL || !q.length || sending) return; sending = true;
     var batch = q.slice(0, 50);
-    fetch(API_URL, { method: 'POST', body: JSON.stringify({ a: 'submit', items: batch }) }).then(function (r) { return r.json(); }).then(function (d) {
+    Acc.post({ a: 'submit', items: batch }).then(function (d) {
       if (d && d.ok) { var ids = batch.map(function (x) { return x.id; }); save('queue', load('queue', []).filter(function (x) { return ids.indexOf(x.id) < 0; })); sending = false; flush(); } else sending = false;
     }).catch(function () { sending = false; });
   }
@@ -354,7 +354,8 @@
         Snd.wake(); var i = +b.dataset.buy, t = A.TEAMS[i];
         if (sure !== i) { document.querySelectorAll('[data-buy]').forEach(function (z) { z.textContent = 'Mua ' + A.TEAMS[+z.dataset.buy].price + '$'; }); sure = i; b.textContent = 'Bấm lần nữa để mua'; return; }
         document.querySelectorAll('[data-buy]').forEach(function (z) { z.disabled = true; }); $('#e').textContent = 'Đang mua…';
-        Acc.buy(i).then(function () { me.team = i; keep(); S.coin(); S.cheer(); shop(); $('#e').textContent = 'Bạn đã mua ' + t.name + '.'; $('#e').className = 'err okay'; }).catch(function (e) { if (relog(e)) return; shop(); $('#e').textContent = e.said ? e.message : 'Cần có mạng để mua bò. Bạn thử lại nhé.'; });
+        var slow = setTimeout(function () { if ($('#e')) { $('#e').textContent = 'Nhiều bạn đang mua cùng lúc. Bạn chờ một chút, đừng đóng game.'; $('#e').className = 'err okay'; } }, 4000);
+        Acc.buy(i).finally(function () { clearTimeout(slow); }).then(function () { me.team = i; keep(); S.coin(); S.cheer(); shop(); $('#e').textContent = 'Bạn đã mua ' + t.name + '.'; $('#e').className = 'err okay'; }).catch(function (e) { if (relog(e)) return; shop(); $('#e').textContent = e.said ? e.message : 'Cần có mạng để mua bò. Bạn thử lại nhé.'; });
       };
     });
     on('#go', brief); on('#ea', earnScreen); on('#hm', home);
@@ -514,7 +515,7 @@
 
   /* ---- siêu cúp: bốn bạn, bốn máy, cùng 15 câu ---- */
   var CUP = { id: 3, name: 'Siêu cúp', n: 15, sec: 40, pts: 50, lost: 1.5, fx: 'wobble' };
-  function cupPost(o) { return fetch(API_URL, { method: 'POST', body: JSON.stringify(o) }).then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) { var e = new Error(d.error); e.said = true; throw e; } return d; }); }
+  var cupPost = Acc.post;
   function cupOpen(code, watch) {
     var key = load('cupkey', '') || Math.random().toString(36).slice(2) + Date.now().toString(36), my = -1, cup = null, quiet = 0, R = null, ended = false, sentN = 0, qs = null;
     save('cupkey', key); sceneNo = 2; winTeam = null; race = null; setMode('idle');

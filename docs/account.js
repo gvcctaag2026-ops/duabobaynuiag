@@ -4,9 +4,17 @@
   'use strict';
   var B = window.Bank, A = window.Art, load, save, a = null, ver = null, sending = null;
 
-  function post(o) {
+  // Gửi lên máy chủ. Máy chủ bận hoặc mạng chập chờn thì tự gửi lại. Gửi trùng vẫn an toàn vì máy chủ chỉ tính một lần.
+  var WAIT = [1500, 3000, 5000, 8000];
+  function post(o, k) {
+    k = k || 0;
     return fetch(window.API_URL, { method: 'POST', body: JSON.stringify(o) }).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d.ok) { var e = new Error(d.error || 'Có lỗi ở máy chủ.'); e.said = true; e.relog = !!d.relog; throw e; } return d;
+      if (d.ok) return d;
+      var e = new Error(d.error || 'Có lỗi ở máy chủ.'); e.busy = !!d.busy || /khóa|khoá|\block\b|quá nhiều lần gọi|too many/i.test(e.message);
+      if (e.busy) e.message = 'Máy chủ đang bận. Bạn thử lại sau ít giây nhé.'; else e.said = true; e.relog = !!d.relog; throw e;
+    }).catch(function (e) {
+      if (e.said || k >= WAIT.length || navigator.onLine === false) { if (e.busy) e.said = !o.code; throw e; }
+      return new Promise(function (ok) { setTimeout(ok, WAIT[k] * (0.6 + Math.random() * 0.8)); }).then(function () { return post(o, k + 1); });
     });
   }
   // 'srv' = máy chủ có tài khoản, 'local' = chưa có, 'off' = mất mạng
@@ -55,7 +63,7 @@
     return flush().then(function () { return post({ a: 'accBuy', name: me.name, cls: me.cls, token: me.token, team: t.name }); }).then(function (d) { if (a === me) sync(d); });
   }
   window.Acc = {
-    init: function (l, s) { load = l; save = s; }, server: server, find: find, open: open, openLocal: openLocal, restore: restore,
+    post: post,    init: function (l, s) { load = l; save = s; }, server: server, find: find, open: open, openLocal: openLocal, restore: restore,
     has: has, money: money, earn: earn, flush: flush, buy: buy, owns: function (i) { return !!a && a.owned.indexOf(A.TEAMS[i].name) >= 0; }, get cur() { return a; }
   };
 })();

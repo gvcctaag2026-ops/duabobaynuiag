@@ -41,10 +41,10 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
     if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
-    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 3 });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 4 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
-  } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
+  } catch (err) { return fail_(err); }
 }
 
 function doPost(e) {
@@ -68,9 +68,9 @@ function doPost(e) {
     if (d.a === 'cupCreate') return out_(cupCreate_(d));
     if (d.a === 'cupStart') return out_(cupStart_(d.code));
     if (d.a === 'cupFree') return out_(cupFree_(d));
-    if (d.a === 'cupEnd') return out_(locked_(function () { return cupEnd_(d.code); }));
+    if (d.a === 'cupEnd') return out_(locked_('cup' + d.code, function () { return cupEnd_(d.code); }));
     return out_({ ok: false, error: 'Yêu cầu không hợp lệ.' });
-  } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
+  } catch (err) { return fail_(err); }
 }
 
 function checkPassword_(pw) {
@@ -80,14 +80,25 @@ function checkPassword_(pw) {
   if (pw !== ADMIN_PASSWORD) { c.put('sai', String(n + 1), 600); throw new Error('Sai mật khẩu.'); }
 }
 
-function locked_(f) { var l = LockService.getScriptLock(); l.waitLock(20000); try { return f(); } finally { l.releaseLock(); } }
+// Mỗi tài khoản, mỗi trận, mỗi trang có khóa riêng, nên cả lớp cùng chơi không phải chờ nhau.
+// Khóa chung của Apps Script chỉ giữ trong chốc lát để ghi tên khóa riêng.
+function locked_(name, f) {
+  var c = CacheService.getScriptCache(), l = LockService.getScriptLock(), k = 'khoa' + hash_(name).slice(0, 30), me = Utilities.getUuid(), end = Date.now() + 15000;
+  for (;;) {
+    if (l.tryLock(5000)) { var free = false; try { free = !c.get(k); if (free) c.put(k, me, 60); } finally { l.releaseLock(); } if (free) break; }
+    if (Date.now() > end) { var e = new Error('Máy chủ đang bận. Bạn thử lại sau ít giây nhé.'); e.busy = true; throw e; }
+    Utilities.sleep(150 + Math.floor(Math.random() * 250));
+  }
+  try { return f(); } finally { try { SpreadsheetApp.flush(); } finally { if (c.get(k) === me) c.remove(k); } }
+}
+function fail_(err) { return out_({ ok: false, busy: !!err.busy, error: String(err.message || err) }); }
 
 function save_(rows, practice) {
   var name = practice ? P_SHEET : Q_SHEET, head = practice ? P_HEAD : Q_HEAD, oldName = practice ? P_OLD : Q_OLD;
   if (!Array.isArray(rows) || !rows.length) throw new Error('Không có câu hỏi nào để lưu.');
   if (rows.length > 10000) throw new Error('Tối đa 10.000 câu mỗi lần lưu.');
   var data = rows.map(function (r) { var a = []; for (var i = 0; i < 9; i++) a.push(safe_(r[i], 2000)); return a; });
-  return locked_(function () {
+  return locked_(name, function () {
     var ss = SpreadsheetApp.getActiveSpreadsheet(), s = sheet_(name, head);
     // Giữ lại bản trước để thầy khôi phục khi cần
     var old = ss.getSheetByName(oldName), copy = s.copyTo(ss);
@@ -103,7 +114,7 @@ function save_(rows, practice) {
 function submit_(items) {
   if (!Array.isArray(items) || !items.length || items.length > 50) throw new Error('Dữ liệu kết quả không hợp lệ.');
   var names = { 1: 'Sơ loại', 2: 'Bán kết', 3: 'Chung kết' };
-  return locked_(function () {
+  return locked_(R_SHEET, function () {
     var s = sheet_(R_SHEET, R_HEAD), n = s.getLastRow() - 1, seen = {};
     if (n > 0) { var k = Math.min(n, 3000); s.getRange(n + 2 - k, 12, k, 1).getDisplayValues().forEach(function (r) { seen[r[0]] = 1; }); }
     var tz = 'Asia/Ho_Chi_Minh', add = [];
@@ -129,7 +140,7 @@ function who_(name, cls) { return String(name).normalize('NFC').trim().toLowerCa
 function resDel_(d) {
   var g = String(Number(d.grade) || ''), want = {}; if (!g || (!d.all && (!Array.isArray(d.people) || !d.people.length))) throw new Error('Chưa chọn học sinh nào để xóa.');
   (d.people || []).forEach(function (p) { want[who_(p.name, p.cls)] = 1; });
-  return locked_(function () {
+  return locked_(R_SHEET, function () {
     var s = sheet_(R_SHEET, R_HEAD), x = sheet_(X_SHEET, X_HEAD), id = 'x' + Date.now(), keep = [], drop = [];
     rows_(s, 13).forEach(function (r) { if (r[3] === g && (d.all || want[who_(r[1], r[2])])) drop.push(r.concat([id])); else keep.push(r); });
     if (drop.length) { add_(x, 14, drop); refill_(s, 13, keep); }
@@ -137,7 +148,7 @@ function resDel_(d) {
   });
 }
 function resBack_(d) {
-  return locked_(function () {
+  return locked_(R_SHEET, function () {
     var s = sheet_(R_SHEET, R_HEAD), x = sheet_(X_SHEET, X_HEAD), keep = [], back = [];
     rows_(x, 14).forEach(function (r) { if (d.id && r[13] === d.id) back.push(r.slice(0, 13)); else keep.push(r); });
     if (back.length) { add_(s, 13, back); refill_(x, 14, keep); }
@@ -176,22 +187,25 @@ function accOpen_(d) {
   var k = accKey_(d), pin = String(d.pin); if (!/^\d{4}$/.test(pin)) throw new Error('Mã PIN gồm đúng 4 chữ số.');
   var c = CacheService.getScriptCache(), ck = 'pin' + hash_(k.key).slice(0, 30), n = Number(c.get(ck) || 0);
   if (n >= 5) throw new Error('Nhập sai PIN quá nhiều lần. Em thử lại sau 10 phút hoặc nhờ thầy cô đặt lại PIN.');
-  return locked_(function () {
-    var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, k.key), h = pinHash_(k.key, pin), a;
-    if (!at) {
-      at = s.getLastRow() + 1; if (s.getMaxRows() < at) s.insertRowsAfter(s.getMaxRows(), 500);
-      s.getRange(at, 1, 1, 4).setNumberFormat('@').setValues([[safe_(k.key, 80), safe_(text_(d.name, 60).replace(/\s+/g, ' ').trim(), 60), k.cls, String(k.grade)]]);
-      a = { pin: h, money: 0, earned: 0, owned: [], paid: [] }; accSave_(s, at, a); return accView_(a);
-    }
-    a = accRead_(s, at);
-    if (!a.pin) { a.pin = h; accSave_(s, at, a); }
-    else if (a.pin !== h) { c.put(ck, String(n + 1), 600); throw new Error('Mã PIN chưa đúng. Nếu quên, em nhờ thầy cô đặt lại PIN.'); }
+  var s = sheet_(A_SHEET, A_HEAD), h = pinHash_(k.key, pin);
+  function check(a) {
+    if (a.pin !== h) { c.put(ck, String(n + 1), 600); throw new Error('Mã PIN chưa đúng. Nếu quên, em nhờ thầy cô đặt lại PIN.'); }
+    return accView_(a);
+  }
+  // Tài khoản đã có PIN thì chỉ đọc, không cần khóa
+  var at = accRow_(s, k.key), a = at ? accRead_(s, at) : null; if (a && a.pin) return check(a);
+  return locked_('tk' + k.key, function () {
+    var at = accRow_(s, k.key), a = at ? accRead_(s, at) : null; if (a && a.pin) return check(a);
+    if (a) { a.pin = h; accSave_(s, at, a); return accView_(a); }
+    a = { pin: h, money: 0, earned: 0, owned: [], paid: [] };
+    // appendRow tự giành một dòng trống, hai em tạo tài khoản cùng lúc không đè lên nhau
+    s.appendRow([safe_(k.key, 80), safe_(text_(d.name, 60).replace(/\s+/g, ' ').trim(), 60), k.cls, String(k.grade), h, '0', '0', '', '', Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm')]);
     return accView_(a);
   });
 }
 function accAuth_(d, f) {
   var k = accKey_(d);
-  return locked_(function () {
+  return locked_('tk' + k.key, function () {
     var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, k.key), a = at ? accRead_(s, at) : null;
     if (!a || !a.pin || accToken_(a.pin) !== d.token) return { ok: false, relog: true, error: 'Em cần đăng nhập lại bằng mã PIN.' };
     if (f(a) !== false) accSave_(s, at, a);
@@ -215,7 +229,7 @@ function accBuy_(d) {
   });
 }
 function accReset_(d) {
-  return locked_(function () {
+  return locked_('tk' + d.key, function () {
     var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, String(d.key)); if (!at) throw new Error('Không tìm thấy tài khoản.');
     var a = accRead_(s, at); a.pin = ''; accSave_(s, at, a); CacheService.getScriptCache().remove('pin' + hash_(String(d.key)).slice(0, 30));
     return { ok: true };
@@ -236,7 +250,7 @@ function cupView_(code) {
 }
 function cupCreate_(d) {
   if (!Array.isArray(d.players) || d.players.length !== 4 || !Array.isArray(d.qs) || d.qs.length !== 15) throw new Error('Trận siêu cúp cần đúng 4 học sinh và 15 câu hỏi.');
-  return locked_(function () {
+  return locked_('cupMoi', function () {
     var code; do { code = String(1000 + Math.floor(Math.random() * 9000)); } while (cGet_('cup' + code));
     cPut_('cup' + code, { code: code, grade: Number(d.grade), status: 'wait', qs: d.qs, players: d.players.map(function (p) { return { name: text_(p.name, 60), cls: text_(p.cls, 12), team: Number(p.team) || 0 }; }) });
     for (var i = 0; i < 4; i++) cPut_('cup' + code + 'p' + i, { key: '', n: 0, right: 0, ms: 0 });
@@ -244,7 +258,7 @@ function cupCreate_(d) {
   });
 }
 function cupJoin_(d) {
-  return locked_(function () {
+  return locked_('cup' + d.code, function () {
     var c = cup_(d.code), i = Number(d.i), key = text_(d.key, 40); if (!c.players[i] || !key) throw new Error('Yêu cầu không hợp lệ.');
     var x = cupP_(c.code, i); if (x.key && x.key !== key) throw new Error('Tên này đã có người vào trên máy khác. Em báo thầy cô nhé.');
     x.key = key; cPut_('cup' + c.code + 'p' + i, x);
@@ -252,18 +266,18 @@ function cupJoin_(d) {
   });
 }
 function cupStart_(code) {
-  return locked_(function () { var c = cup_(code); if (c.status === 'wait') { c.status = 'run'; cPut_('cup' + c.code, c); } return { ok: true, cup: cupView_(c.code) }; });
+  return locked_('cup' + code, function () { var c = cup_(code); if (c.status === 'wait') { c.status = 'run'; cPut_('cup' + c.code, c); } return { ok: true, cup: cupView_(c.code) }; });
 }
 // Cho một học sinh vào lại bằng máy khác, giữ nguyên điểm đã có
 function cupFree_(d) {
-  return locked_(function () { var c = cup_(d.code), i = Number(d.i), x = cupP_(c.code, i); x.key = ''; cPut_('cup' + c.code + 'p' + i, x); return { ok: true, cup: cupView_(c.code) }; });
+  return locked_('cup' + d.code, function () { var c = cup_(d.code), i = Number(d.i), x = cupP_(c.code, i); x.key = ''; cPut_('cup' + c.code + 'p' + i, x); return { ok: true, cup: cupView_(c.code) }; });
 }
 function cupPush_(d) {
   var c = cup_(d.code), i = Number(d.i), x = cupP_(c.code, i);
   if (!x.key || x.key !== d.key) throw new Error('Máy này không còn giữ chỗ trong trận.');
   var n = Math.floor(Number(d.n)), r = Math.floor(Number(d.right)), ms = Math.round(Number(d.ms));
   if (c.status === 'run' && n > x.n && n <= c.qs.length && r >= x.right && r <= n && ms >= x.ms) { x.n = n; x.right = r; x.ms = ms; cPut_('cup' + c.code + 'p' + i, x); }
-  if (c.status === 'run' && x.n === c.qs.length && c.players.every(function (_, k) { return cupP_(c.code, k).n === c.qs.length; })) locked_(function () { return cupEnd_(c.code); });
+  if (c.status === 'run' && x.n === c.qs.length && c.players.every(function (_, k) { return cupP_(c.code, k).n === c.qs.length; })) locked_('cup' + c.code, function () { return cupEnd_(c.code); });
   return { ok: true, cup: cupView_(c.code) };
 }
 // Hạng: nhiều câu đúng hơn, rồi làm nhiều câu hơn, rồi nhanh hơn. Chỉ ghi vào Sheet một lần.
