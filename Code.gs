@@ -3,10 +3,11 @@
    Trước khi triển khai, đổi mật khẩu ở dòng ngay dưới đây (ít nhất 8 kí tự). */
 var ADMIN_PASSWORD = 'DOI-MAT-KHAU-NAY';
 
-var Q_SHEET = 'CauHoi', Q_OLD = 'CauHoi_ban_truoc', R_SHEET = 'KetQua';
+var Q_SHEET = 'CauHoi', Q_OLD = 'CauHoi_ban_truoc', R_SHEET = 'KetQua', X_SHEET = 'KetQua_da_xoa';
 var Q_HEAD = ['Lớp', 'Vòng', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
 var C_SHEET = 'SieuCup', C_HEAD = ['Thời gian', 'Khối', 'Hạng', 'Họ tên', 'Lớp', 'Số câu đúng', 'Tổng số câu', 'Số giây làm bài', 'Mã trận'];
 var R_HEAD = ['Thời gian', 'Họ tên', 'Lớp', 'Khối', 'Cặp bò', 'Vòng', 'Số câu đúng', 'Tổng số câu', 'Hạng', 'Kết quả', 'Số giây', 'Mã lượt', 'Điểm'];
+var X_HEAD = R_HEAD.concat(['Mã lần xóa']);
 
 var P_SHEET = 'OnTap', P_OLD = 'OnTap_ban_truoc', P_HEAD = ['Lớp', 'Mức', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
 var A_SHEET = 'TaiKhoan', A_HEAD = ['Mã', 'Họ tên', 'Lớp', 'Khối', 'PIN đã mã hóa', 'Tiền', 'Tổng đã kiếm', 'Bò đã mua', 'Câu đã thưởng', 'Cập nhật'];
@@ -40,7 +41,7 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
     if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
-    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 2 });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 3 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
   } catch (err) { return out_({ ok: false, error: String(err.message || err) }); }
@@ -62,6 +63,8 @@ function doPost(e) {
     if (d.a === 'accList') return out_({ ok: true, rows: rows_(sheet_(A_SHEET, A_HEAD), 10).map(function (r) { r[4] = r[4] ? 'Có' : 'Chưa đặt'; r[8] = String(r[8] ? r[8].split(' ').length : 0); return r; }) });
     if (d.a === 'accReset') return out_(accReset_(d));
     if (d.a === 'results') return out_({ ok: true, rows: rows_(sheet_(R_SHEET, R_HEAD), 13) });
+    if (d.a === 'resDel') return out_(resDel_(d));
+    if (d.a === 'resBack') return out_(resBack_(d));
     if (d.a === 'cupCreate') return out_(cupCreate_(d));
     if (d.a === 'cupStart') return out_(cupStart_(d.code));
     if (d.a === 'cupFree') return out_(cupFree_(d));
@@ -112,6 +115,33 @@ function submit_(items) {
     });
     if (add.length) { var at0 = s.getLastRow() + 1; if (s.getMaxRows() < at0 + add.length) s.insertRowsAfter(s.getMaxRows(), 500); s.getRange(at0, 1, add.length, 13).setNumberFormat('@').setValues(add); }
     return { ok: true };
+  });
+}
+
+/* ---- XÓA KHỎI BẢNG XẾP HẠNG ----
+   Kết quả bị xóa được chuyển sang trang KetQua_da_xoa nên khôi phục được. Tài khoản, tiền và bò không bị đụng tới. */
+function add_(s, w, rows) {
+  if (!rows.length) return; var at = s.getLastRow() + 1; if (s.getMaxRows() < at + rows.length) s.insertRowsAfter(s.getMaxRows(), rows.length + 100);
+  s.getRange(at, 1, rows.length, w).setNumberFormat('@').setValues(rows.map(function (r) { return r.map(function (v) { return safe_(v, 200); }); }));
+}
+function refill_(s, w, rows) { var n = s.getLastRow() - 1; if (n > 0) s.getRange(2, 1, n, w).clearContent(); add_(s, w, rows); }
+function who_(name, cls) { return String(name).normalize('NFC').trim().toLowerCase() + '|' + cls; }
+function resDel_(d) {
+  var g = String(Number(d.grade) || ''), want = {}; if (!g || (!d.all && (!Array.isArray(d.people) || !d.people.length))) throw new Error('Chưa chọn học sinh nào để xóa.');
+  (d.people || []).forEach(function (p) { want[who_(p.name, p.cls)] = 1; });
+  return locked_(function () {
+    var s = sheet_(R_SHEET, R_HEAD), x = sheet_(X_SHEET, X_HEAD), id = 'x' + Date.now(), keep = [], drop = [];
+    rows_(s, 13).forEach(function (r) { if (r[3] === g && (d.all || want[who_(r[1], r[2])])) drop.push(r.concat([id])); else keep.push(r); });
+    if (drop.length) { add_(x, 14, drop); refill_(s, 13, keep); }
+    return { ok: true, n: drop.length, id: id };
+  });
+}
+function resBack_(d) {
+  return locked_(function () {
+    var s = sheet_(R_SHEET, R_HEAD), x = sheet_(X_SHEET, X_HEAD), keep = [], back = [];
+    rows_(x, 14).forEach(function (r) { if (d.id && r[13] === d.id) back.push(r.slice(0, 13)); else keep.push(r); });
+    if (back.length) { add_(s, 13, back); refill_(x, 14, keep); }
+    return { ok: true, n: back.length };
   });
 }
 

@@ -17,14 +17,14 @@
   }
   function counts() { $('#cnt').innerHTML = table(bank, B.ROUND); $('#cntp').innerHTML = table(practice, B.LEVEL); }
   function getRows(a) { return fetch(API + '?a=' + a).then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) throw new Error(d.error); return d.rows || []; }); }
-  var fresh = false; // máy chủ đã có phần tài khoản và ngân hàng ôn tập
+  var canDel = false, fresh = false; // máy chủ đã có phần tài khoản và ngân hàng ôn tập
   function loadBank() {
     if (!API) { bank = B.builtin(); practice = B.builtin('p'); counts(); return Promise.resolve(); }
     return Promise.all([getRows('questions'), fresh ? getRows('practice') : []]).then(function (l) { bank = B.merge(B.parseRows(l[0])); practice = B.merge(B.parseRows(l[1], 'p'), 'p'); counts(); });
   }
   function open() {
     $('#slog').hidden = true; $('#app').hidden = false;
-    (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; }) : Promise.resolve()).then(function () {
+    (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; canDel = d.ver >= 3; }) : Promise.resolve()).then(function () {
       if (API && !fresh) { $('#conn').hidden = false; $('#conn').innerHTML = '<strong>Google Sheet đang chạy Code.gs cũ.</strong> Tài khoản và tiền của học sinh đang lưu tạm trên từng máy. Thầy dán Code.gs mới vào Apps Script, rồi vào Triển khai, Quản lý các tùy chọn triển khai, bấm bút chì, chọn Phiên bản mới.'; }
       loadAcc(); return loadBank();
     }).catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); resumeCup(); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
@@ -83,7 +83,7 @@
     var P = {};
     results.forEach(function (r) {
       var rd = RN[r[5]]; if (+r[3] !== g || !rd) return;
-      var k = r[1].normalize('NFC').trim().toLowerCase() + '|' + r[2], p = P[k] || (P[k] = { name: r[1], cls: r[2], best: {}, stage: 0 });
+      var k = r[1].normalize('NFC').trim().toLowerCase() + '|' + r[2], p = P[k] || (P[k] = { key: k, name: r[1], cls: r[2], best: {}, stage: 0 });
       var right = points(r), sec = +r[10] || 0, b = p.best[rd];
       if (r[9] === 'Đạt' && rd > p.stage) { p.stage = rd; }
       if (!b || right > b.right || (right === b.right && sec < b.sec)) p.best[rd] = { right: right, sec: sec, team: r[4] };
@@ -95,14 +95,44 @@
     return l;
   }
   function time(s) { return Math.floor(s / 60) + ' phút ' + s % 60 + ' giây'; }
+  /* Đánh dấu học sinh trên bảng để đưa vào siêu cúp hoặc xóa khỏi bảng */
+  var sel = {}, cupSel = null, undo = null, asking = '';
+  function chosen() { return board(grade).filter(function (p) { return sel[p.key]; }); }
+  function drawPick(msg, bad) {
+    var E = $('#pick'), l = chosen(), n = l.length, all = asking === 'all'; if (!E) return;
+    var h = '<p class="cnt"><strong>' + (n ? 'Đã chọn ' + n + ' bạn' : 'Chưa chọn bạn nào') + '.</strong> ' + (n === 4 ? 'Đủ 4 bạn để tranh siêu cúp.' : 'Đánh dấu đúng 4 bạn để tranh siêu cúp, hoặc các bạn cần xóa khỏi bảng.') + '</p>';
+    if (asking) {
+      var names = (all ? board(grade) : l).map(function (p) { return esc(p.name) + ' (' + esc(p.cls) + ')'; });
+      h += '<div class="ask" role="alertdialog" aria-label="Xác nhận xóa"><p><strong>Xóa ' + (all ? 'cả bảng khối ' + grade + ', ' + names.length + ' bạn' : names.length + ' bạn khỏi bảng khối ' + grade) + '?</strong> ' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' và ' + (names.length - 8) + ' bạn khác' : '') + '. Kết quả các chặng của những bạn này sẽ bị xóa. Tài khoản, tiền và bò vẫn còn.</p><div class="row"><button class="btn" id="dy">Xóa</button><button class="btn alt" id="dn">Không xóa</button></div></div>';
+    } else h += '<div class="row"><button class="btn" id="tc"' + (n === 4 ? '' : ' disabled') + '>Đưa 4 bạn vào siêu cúp</button><button class="btn alt" id="td"' + (n ? '' : ' disabled') + '>Xóa bạn đã chọn</button><button class="btn alt" id="ta">Xóa cả bảng khối ' + grade + '</button>' + (n ? '<button class="btn alt" id="tn">Bỏ chọn</button>' : '') + '</div>';
+    E.innerHTML = h + '<p class="' + (bad ? 'err' : 'good') + '" id="pm" role="status">' + (msg || '') + (undo && !asking ? ' ' + UNDO : '') + '</p>';
+    var on = function (i, f) { var b = $(i); if (b) b.onclick = f; }, ask = function (k) { return function () { if (!canDel) return drawPick('Muốn xóa, thầy cần dán Code.gs mới vào Apps Script rồi triển khai Phiên bản mới.', true); asking = k; drawPick(); $('#dn').focus(); }; };
+    on('#td', ask('some')); on('#ta', ask('all')); on('#dn', function () { asking = ''; drawPick(); });
+    on('#tn', function () { sel = {}; drawRank(); });
+    on('#tc', function () {
+      if (cup) return drawPick('Đang có một trận siêu cúp. Thầy kết thúc trận đó rồi chọn lại.', true);
+      cupSel = l.map(function (p) { return p.key; }); drawCup(); $('#scup').scrollIntoView({ behavior: 'smooth' });
+    });
+    on('#dy', function () {
+      this.disabled = true; $('#dn').disabled = true; $('#pm').textContent = 'Đang xóa…';
+      post({ a: 'resDel', grade: grade, all: all, people: all ? [] : l.map(function (p) { return { name: p.name, cls: p.cls }; }) }).then(function (d) {
+        asking = ''; sel = {}; cupSel = null; undo = d.n ? d.id : null; said = 'Đã xóa ' + (all ? 'cả bảng khối ' + grade : l.length + ' bạn khỏi bảng') + '.'; return loadResults();
+      }).catch(function (e) { asking = ''; drawPick(esc(e.message), true); });
+    });
+    on('#un', giveBack);
+  }
+  var said = '', UNDO = '<button class="btn alt mini" id="un">Khôi phục lần xóa vừa rồi</button>';
+  function giveBack() { this.disabled = true; post({ a: 'resBack', id: undo }).then(function () { undo = null; said = 'Đã khôi phục.'; return loadResults(); }).catch(function (e) { $('#pm').textContent = e.message; }); }
   function drawRank() {
     if (!grade) { grade = 6; for (var i = 6; i <= 12; i++) if (board(i).length) { grade = i; break; } }
     $('#gr').innerHTML = [6, 7, 8, 9, 10, 11, 12].map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + (g === grade) + '">Khối ' + g + '</button>'; }).join('');
-    document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
+    document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; sel = {}; cupSel = null; undo = null; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
     drawCup(); var l = board(grade), E = $('#rank'); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
-    if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>'; return; }
+    if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>' + (undo ? '<div id="pick" class="pick"><p class="good" id="pm">' + said + ' ' + UNDO + '</p></div>' : ''); said = ''; if (undo) $('#un').onclick = giveBack; return; }
     E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-n="' + esc(Art.shortName(p.name)) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', ' + p.right + '/800 điểm</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
-      '<div class="scroll"><table><tr><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
+      '<div id="pick" class="pick"></div><div class="scroll"><table><tr><th>Chọn</th><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td><label class="ck"><input type="checkbox" data-k="' + esc(p.key) + '"' + (sel[p.key] ? ' checked' : '') + ' aria-label="Chọn ' + esc(p.name) + '"></label></td><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
+    E.querySelectorAll('[data-k]').forEach(function (b) { b.onchange = function () { if (b.checked) sel[b.dataset.k] = 1; else delete sel[b.dataset.k]; asking = ''; drawPick(); }; });
+    drawPick(said); said = '';
     E.querySelectorAll('canvas').forEach(function (cv) {
       var t = Art.TEAMS.findIndex(function (x) { return x.name === cv.dataset.t; }), c = cv.getContext('2d'); if (t < 0) t = 0;
       c.translate(342, cv.height - 18); c.scale(1.36, 1.36); Art.team(c, t, 1, { still: true, name: cv.dataset.n, mine: !!cv.dataset.w, wreath: !!cv.dataset.w });
@@ -117,7 +147,8 @@
     if (cup) return; var E = $('#cup'), l = board(grade); $('#cg').textContent = grade;
     if (!API) { E.innerHTML = '<div class="note">Siêu cúp dùng được sau khi nối Google Sheet.</div>'; return; }
     if (l.length < 4) { E.innerHTML = '<div class="note">Khối ' + grade + ' mới có ' + l.length + ' bạn trên bảng xếp hạng, cần ít nhất 4 bạn.</div>'; return; }
-    E.innerHTML = '<div class="four">' + [0, 1, 2, 3].map(function (i) { return '<div><canvas width="600" height="380"></canvas><label for="cp' + i + '" class="sr">Bạn thứ ' + (i + 1) + '</label><select id="cp' + i + '">' + l.slice(0, 40).map(function (p, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + p.no + '. ' + esc(p.name) + ', ' + esc(p.cls) + '</option>'; }).join('') + '</select><small></small></div>'; }).join('') + '</div><p>Game chọn sẵn 4 bạn đầu bảng. Nếu có bạn vắng, thầy đổi sang bạn kế tiếp.</p><div class="row"><button class="btn" id="cm">Mở trận siêu cúp</button></div><p class="err" id="ce" role="alert"></p>';
+    var pre = (cupSel || []).map(function (k) { return l.findIndex(function (p) { return p.key === k; }); }).filter(function (i) { return i >= 0; }), mine = pre.length === 4; if (!mine) pre = [0, 1, 2, 3];
+    E.innerHTML = '<div class="four">' + [0, 1, 2, 3].map(function (i) { return '<div><canvas width="600" height="380"></canvas><label for="cp' + i + '" class="sr">Bạn thứ ' + (i + 1) + '</label><select id="cp' + i + '">' + l.slice(0, 200).map(function (p, k) { return '<option value="' + k + '"' + (k === pre[i] ? ' selected' : '') + '>' + p.no + '. ' + esc(p.name) + ', ' + esc(p.cls) + '</option>'; }).join('') + '</select><small></small></div>'; }).join('') + '</div><p>' + (mine ? 'Đây là 4 bạn thầy đã chọn trên bảng xếp hạng.' : 'Game chọn sẵn 4 bạn đầu bảng. Thầy đổi bạn khác ở từng ô, hoặc đánh dấu 4 bạn trên bảng xếp hạng.') + '</p><div class="row"><button class="btn" id="cm">Mở trận siêu cúp</button></div><p class="err" id="ce" role="alert"></p>';
     function picks() { return [0, 1, 2, 3].map(function (i) { return l[+$('#cp' + i).value]; }); }
     function teams(ps) { var used = {}, out = ps.map(function (p) { var t = Art.TEAMS.findIndex(function (x) { return x.name === p.team; }); if (t < 0 || used[t]) return -1; used[t] = 1; return t; }); return out.map(function (t) { if (t >= 0) return t; for (var k = 0; k < Art.TEAMS.length; k++) if (!used[k]) { used[k] = 1; return k; } }); }
     function paint() { var ps = picks(), ts = teams(ps), ns = Art.shortNames(ps); E.querySelectorAll('.four>div').forEach(function (d, i) { var cv = d.querySelector('canvas'), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 600, 380); c.translate(342, 362); c.scale(1.36, 1.36); Art.team(c, ts[i], 1, { still: true, name: ns[i] }); d.querySelector('small').textContent = STAGE[ps[i].stage] + ', ' + ps[i].right + '/800 điểm'; }); }
