@@ -46,8 +46,8 @@ input[type=text]:focus{border-color:var(--azure);outline:none}
 .pill.rank{background:var(--gold);color:var(--ink)}
 .icon{margin-left:auto;pointer-events:auto;border:0;background:rgba(43,25,17,.78);color:#fff;border-radius:99px;min-width:44px;min-height:44px;padding:0 13px;font-weight:700;font-size:13px;white-space:nowrap}
 @media(max-width:440px){.hud{gap:5px}.hud .pill{padding:5px 9px;font-size:13px}.hud .icon{padding:0 10px}}
-@media(max-width:440px){.opts{gap:8px}.opt.opt{gap:6px;padding:8px 6px;font-size:15px}.opt b{width:26px;height:26px;font-size:14px}}
-@media(max-width:380px){.opt.opt{font-size:14px;gap:5px;padding:8px 5px}.opt b{width:24px;height:24px;font-size:13px}}
+@media(max-width:440px){.aid{gap:6px}.aid button{padding:2px 11px;font-size:14px}.opts{gap:8px}.opt.opt{gap:6px;padding:8px 6px;font-size:15px}.opt b{width:26px;height:26px;font-size:14px}}
+@media(max-width:380px){.hud .pill{padding:5px 7px;font-size:12px}.hud .icon{padding:0 8px;font-size:12px}.opt.opt{font-size:14px;gap:5px;padding:8px 5px}.opt b{width:24px;height:24px;font-size:13px}}
 .panel{position:absolute;left:0;right:0;bottom:0;background:var(--paper);display:flex;flex-direction:column;overflow:auto;padding:0 16px max(12px,env(safe-area-inset-bottom))}
 .timer{position:sticky;top:0;height:8px;margin:0 -16px;background:#ecd9b2;flex:none;z-index:1}
 .timer i{display:block;height:100%;background:var(--green);transform-origin:left;width:100%}
