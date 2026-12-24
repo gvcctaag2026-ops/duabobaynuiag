@@ -74,15 +74,16 @@
   }
 
   var OFF = 'Kết quả sẽ hiện ở đây sau khi nối Google Sheet.';
-  /* ---- bảng xếp hạng theo khối ---- */
-  var grade = 0, STAGE = ['Chưa qua sơ loại', 'Vào bán kết', 'Vào chung kết', 'Vô địch'], RN = { 'Sơ loại': 1, 'Bán kết': 2, 'Chung kết': 3 };
+  /* ---- bảng xếp hạng theo khối và theo lớp ---- */
+  var grade = 0, klass = '', STAGE = ['Chưa qua sơ loại', 'Vào bán kết', 'Vào chung kết', 'Vô địch'], RN = { 'Sơ loại': 1, 'Bán kết': 2, 'Chung kết': 3 };
   var PTS = { 1: 10, 2: 20, 3: 50 };
   // Kết quả của bản game trước chưa có cột Điểm nên quy đổi theo tỉ lệ câu đúng
   function points(r) { var rd = RN[r[5]]; return +r[12] || Math.round((+r[6] || 0) / (+r[7] || 10) * 10) * PTS[rd]; }
-  function board(g) {
+  // c để trống là cả khối, có tên lớp thì hạng tính riêng trong lớp đó
+  function board(g, c) {
     var P = {};
     results.forEach(function (r) {
-      var rd = RN[r[5]]; if (+r[3] !== g || !rd) return;
+      var rd = RN[r[5]]; if (+r[3] !== g || !rd || (c && r[2] !== c)) return;
       var k = r[1].normalize('NFC').trim().toLowerCase() + '|' + r[2], p = P[k] || (P[k] = { key: k, name: r[1], cls: r[2], best: {}, stage: 0 });
       var right = points(r), sec = +r[10] || 0, b = p.best[rd];
       if (r[9] === 'Đạt' && rd > p.stage) { p.stage = rd; }
@@ -94,17 +95,24 @@
     l.forEach(function (p, i) { var q = l[i - 1]; p.no = q && q.stage === p.stage && q.right === p.right && q.sec === p.sec ? q.no : i + 1; });
     return l;
   }
+  function classes(g) { var o = {}; board(g).forEach(function (p) { o[p.cls] = (o[p.cls] || 0) + 1; }); return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, 'vi', { numeric: true }); }).map(function (c) { return { c: c, n: o[c] }; }); }
+  // So sánh các lớp bằng điểm trung bình để lớp đông và lớp ít bạn chơi ngang nhau
+  function versus(g) {
+    var l = classes(g).map(function (x) { var b = board(g, x.c); return { c: x.c, n: x.n, avg: Math.round(b.reduce(function (s, p) { return s + p.right; }, 0) / x.n), win: b.filter(function (p) { return p.stage === 3; }).length, top: b[0].name }; }).sort(function (a, b) { return b.avg - a.avg || b.win - a.win || a.c.localeCompare(b.c, 'vi', { numeric: true }); });
+    l.forEach(function (x, i) { var q = l[i - 1]; x.no = q && q.avg === x.avg && q.win === x.win ? q.no : i + 1; }); return l;
+  }
   function time(s) { return Math.floor(s / 60) + ' phút ' + s % 60 + ' giây'; }
   /* Đánh dấu học sinh trên bảng để đưa vào siêu cúp hoặc xóa khỏi bảng */
   var sel = {}, cupSel = null, undo = null, asking = '';
+  function where() { return klass ? 'lớp ' + esc(klass) : 'khối ' + grade; }
   function chosen() { return board(grade).filter(function (p) { return sel[p.key]; }); }
   function drawPick(msg, bad) {
     var E = $('#pick'), l = chosen(), n = l.length, all = asking === 'all'; if (!E) return;
     var h = '<p class="cnt"><strong>' + (n ? 'Đã chọn ' + n + ' bạn' : 'Chưa chọn bạn nào') + '.</strong> ' + (n === 4 ? 'Đủ 4 bạn để tranh siêu cúp.' : 'Đánh dấu đúng 4 bạn để tranh siêu cúp, hoặc các bạn cần xóa khỏi bảng.') + '</p>';
     if (asking) {
-      var names = (all ? board(grade) : l).map(function (p) { return esc(p.name) + ' (' + esc(p.cls) + ')'; });
-      h += '<div class="ask" role="alertdialog" aria-label="Xác nhận xóa"><p><strong>Xóa ' + (all ? 'cả bảng khối ' + grade + ', ' + names.length + ' bạn' : names.length + ' bạn khỏi bảng khối ' + grade) + '?</strong> ' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' và ' + (names.length - 8) + ' bạn khác' : '') + '. Kết quả các chặng của những bạn này sẽ bị xóa. Tài khoản, tiền và bò vẫn còn.</p><div class="row"><button class="btn" id="dy">Xóa</button><button class="btn alt" id="dn">Không xóa</button></div></div>';
-    } else h += '<div class="row"><button class="btn" id="tc"' + (n === 4 ? '' : ' disabled') + '>Đưa 4 bạn vào siêu cúp</button><button class="btn alt" id="td"' + (n ? '' : ' disabled') + '>Xóa bạn đã chọn</button><button class="btn alt" id="ta">Xóa cả bảng khối ' + grade + '</button>' + (n ? '<button class="btn alt" id="tn">Bỏ chọn</button>' : '') + '</div>';
+      var names = (all ? board(grade, klass) : l).map(function (p) { return esc(p.name) + ' (' + esc(p.cls) + ')'; });
+      h += '<div class="ask" role="alertdialog" aria-label="Xác nhận xóa"><p><strong>Xóa ' + (all ? 'cả bảng ' + where() + ', ' + names.length + ' bạn' : names.length + ' bạn khỏi bảng khối ' + grade) + '?</strong> ' + names.slice(0, 8).join(', ') + (names.length > 8 ? ' và ' + (names.length - 8) + ' bạn khác' : '') + '. Kết quả các chặng của những bạn này sẽ bị xóa. Tài khoản, tiền và bò vẫn còn.</p><div class="row"><button class="btn" id="dy">Xóa</button><button class="btn alt" id="dn">Không xóa</button></div></div>';
+    } else h += '<div class="row"><button class="btn" id="tc"' + (n === 4 ? '' : ' disabled') + '>Đưa 4 bạn vào siêu cúp</button><button class="btn alt" id="td"' + (n ? '' : ' disabled') + '>Xóa bạn đã chọn</button><button class="btn alt" id="ta">Xóa cả bảng ' + where() + '</button>' + (n ? '<button class="btn alt" id="tn">Bỏ chọn</button>' : '') + '</div>';
     E.innerHTML = h + '<p class="' + (bad ? 'err' : 'good') + '" id="pm" role="status">' + (msg || '') + (undo && !asking ? ' ' + UNDO : '') + '</p>';
     var on = function (i, f) { var b = $(i); if (b) b.onclick = f; }, ask = function (k) { return function () { if (!canDel) return drawPick('Muốn xóa, thầy cần dán Code.gs mới vào Apps Script rồi triển khai Phiên bản mới.', true); asking = k; drawPick(); $('#dn').focus(); }; };
     on('#td', ask('some')); on('#ta', ask('all')); on('#dn', function () { asking = ''; drawPick(); });
@@ -115,8 +123,9 @@
     });
     on('#dy', function () {
       this.disabled = true; $('#dn').disabled = true; $('#pm').textContent = 'Đang xóa…';
-      post({ a: 'resDel', grade: grade, all: all, people: all ? [] : l.map(function (p) { return { name: p.name, cls: p.cls }; }) }).then(function (d) {
-        asking = ''; sel = {}; cupSel = null; undo = d.n ? d.id : null; said = 'Đã xóa ' + (all ? 'cả bảng khối ' + grade : l.length + ' bạn khỏi bảng') + '.'; return loadResults();
+      var full = all && !klass, gone = all ? board(grade, klass) : l;
+      post({ a: 'resDel', grade: grade, all: full, people: full ? [] : gone.map(function (p) { return { name: p.name, cls: p.cls }; }) }).then(function (d) {
+        asking = ''; sel = {}; cupSel = null; undo = d.n ? d.id : null; said = 'Đã xóa ' + (all ? 'cả bảng ' + where() : l.length + ' bạn khỏi bảng') + '.'; return loadResults();
       }).catch(function (e) { asking = ''; drawPick(esc(e.message), true); });
     });
     on('#un', giveBack);
@@ -126,11 +135,17 @@
   function drawRank() {
     if (!grade) { grade = 6; for (var i = 6; i <= 12; i++) if (board(i).length) { grade = i; break; } }
     $('#gr').innerHTML = [6, 7, 8, 9, 10, 11, 12].map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + (g === grade) + '">Khối ' + g + '</button>'; }).join('');
-    document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; sel = {}; cupSel = null; undo = null; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
-    drawCup(); var l = board(grade), E = $('#rank'); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
+    document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; klass = ''; sel = {}; cupSel = null; undo = null; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
+    var cs = classes(grade); if (!cs.some(function (x) { return x.c === klass; })) klass = '';
+    $('#gc').innerHTML = cs.length ? [{ c: '', n: 0 }].concat(cs).map(function (x) { return '<button data-c="' + esc(x.c) + '" aria-pressed="' + (x.c === klass) + '">' + (x.c ? esc(x.c) + ' <small>' + x.n + ' bạn</small>' : 'Cả khối') + '</button>'; }).join('') : '';
+    var go = function (c) { klass = c; undo = null; asking = ''; drawRank(); };
+    document.querySelectorAll('#gc button').forEach(function (b) { b.onclick = function () { go(b.dataset.c); $('#gc [aria-pressed=true]').focus({ preventScroll: true }); }; });
+    drawCup(); var l = board(grade, klass), all = {}, E = $('#rank'); if (klass) board(grade).forEach(function (p) { all[p.key] = p.no; }); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
     if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>' + (undo ? '<div id="pick" class="pick"><p class="good" id="pm">' + said + ' ' + UNDO + '</p></div>' : ''); said = ''; if (undo) $('#un').onclick = giveBack; return; }
     E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-n="' + esc(Art.shortName(p.name)) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', ' + p.right + '/800 điểm</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
-      '<div id="pick" class="pick"></div><div class="scroll"><table><tr><th>Chọn</th><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td><label class="ck"><input type="checkbox" data-k="' + esc(p.key) + '"' + (sel[p.key] ? ' checked' : '') + ' aria-label="Chọn ' + esc(p.name) + '"></label></td><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
+      '<div id="pick" class="pick"></div><div class="scroll"><table><tr><th>Chọn</th><th>Hạng</th><th>Họ tên</th><th>' + (klass ? 'Hạng khối' : 'Lớp') + '</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td><label class="ck"><input type="checkbox" data-k="' + esc(p.key) + '"' + (sel[p.key] ? ' checked' : '') + ' aria-label="Chọn ' + esc(p.name) + '"></label></td><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + (klass ? all[p.key] : esc(p.cls)) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>' +
+      (!klass && cs.length > 1 ? '<h3>Xếp hạng giữa các lớp khối ' + grade + '</h3><p>Tính theo điểm trung bình của các bạn đã thi. Bấm tên lớp để xem bảng của lớp đó.</p><div class="scroll"><table id="vs"><tr><th>Hạng</th><th>Lớp</th><th>Số bạn</th><th>Điểm trung bình</th><th>Vô địch</th><th>Dẫn đầu lớp</th></tr>' + versus(grade).map(function (x) { return '<tr><td>' + x.no + '</td><td><button class="btn alt mini" data-go="' + esc(x.c) + '">' + esc(x.c) + '</button></td><td>' + x.n + '</td><td>' + x.avg + '/800</td><td>' + x.win + ' bạn</td><td>' + esc(x.top) + '</td></tr>'; }).join('') + '</table></div>' : '');
+    E.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.dataset.go); $('#srank').scrollIntoView({ behavior: 'smooth' }); }; });
     E.querySelectorAll('[data-k]').forEach(function (b) { b.onchange = function () { if (b.checked) sel[b.dataset.k] = 1; else delete sel[b.dataset.k]; asking = ''; drawPick(); }; });
     drawPick(said); said = '';
     E.querySelectorAll('canvas').forEach(function (cv) {
@@ -139,7 +154,7 @@
     });
   }
   $('#rr').onclick = function () { if (API) loadResults(); };
-  $('#rx').onclick = function () { dl(Xlsx.write('Khoi ' + grade, [['Hạng', 'Họ tên', 'Lớp', 'Thành tích', 'Điểm', 'Thời gian (giây)']].concat(board(grade).map(function (p) { return [p.no, p.name, p.cls, STAGE[p.stage], p.right, p.sec]; })), [8, 28, 10, 20, 15, 17]), 'xep-hang-khoi-' + grade + '.xlsx'); };
+  $('#rx').onclick = function () { dl(Xlsx.write(klass ? 'Lop ' + klass : 'Khoi ' + grade, [['Hạng', 'Họ tên', 'Lớp', 'Thành tích', 'Điểm', 'Thời gian (giây)']].concat(board(grade, klass).map(function (p) { return [p.no, p.name, p.cls, STAGE[p.stage], p.right, p.sec]; })), [8, 28, 10, 20, 15, 17]), 'xep-hang-' + (klass ? 'lop-' + klass : 'khoi-' + grade) + '.xlsx'); };
 
   /* ---- siêu cúp ---- */
   var cup = null, cupT = 0;
