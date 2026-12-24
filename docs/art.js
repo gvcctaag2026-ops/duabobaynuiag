@@ -236,21 +236,29 @@
     c.beginPath(); c.moveTo(L + 27, -92 + s); c.quadraticCurveTo(-60, -98 + s * 2, 78, -116); c.stroke();
   }
 
-  function pole(c, p, t, num, still) {
-    // cần cao trên ách, treo cờ và bảng số như ở hội đua
+  // Tên rút gọn: hai chữ cuối của họ tên. Trong một danh sách, ai trùng thì ghi đủ, vẫn trùng thì thêm lớp
+  function shortName(n) { return String(n || '').trim().split(/\s+/).slice(-2).join(' '); }
+  function shortNames(l) {
+    var same = function (a, x) { return a.filter(function (y) { return y.toLowerCase() === x.toLowerCase(); }).length > 1; }, s = l.map(function (p) { return shortName(p.name); }), f = l.map(function (p) { return p.name.trim(); });
+    return l.map(function (p, i) { return !same(s, s[i]) ? s[i] : !same(f, f[i]) ? f[i] : f[i] + ' ' + p.cls; });
+  }
+  // Bảng tên treo trên cần của cặp bò. (x, y) là tâm bảng, fs là cỡ chữ, lo và hi là hai mép không được vượt qua
+  function plate(c, x, y, name, fs, mine, lo, hi) {
+    c.save(); c.font = '700 ' + fs + 'px "Be Vietnam Pro",sans-serif'; if (name.length > 24) name = name.slice(0, 23) + '…';
+    var w = c.measureText(name).width + fs * 1.1, h = fs * 1.6; if (hi) x = Math.max(lo + w / 2 + 3, Math.min(hi - w / 2 - 3, x));
+    c.fillStyle = mine ? '#f2b632' : '#17306f'; c.strokeStyle = mine ? '#7a1420' : '#fff'; c.lineWidth = Math.max(1.5, fs * 0.12);
+    c.beginPath(); c.rect(x - w / 2, y - h / 2, w, h); c.fill(); c.stroke();
+    c.fillStyle = mine ? '#2b1911' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, x, y + fs * 0.06); c.restore();
+  }
+
+  function pole(c, p, t, still) {
+    // cần cao trên ách, treo cờ như ở hội đua
     var s = still ? 0 : Math.sin(p + 0.5) * 2;
     c.strokeStyle = '#6b2f1c'; c.lineWidth = 6; c.lineCap = 'round';
     c.beginPath(); c.moveTo(46, -112 + s); c.lineTo(28, -206 + s); c.stroke();
     c.fillStyle = t.flag; c.beginPath(); c.moveTo(27, -210 + s);
     c.bezierCurveTo(10, -216 + s * 2, 2, -200 - s * 2, -20, -206 + s * 2); c.lineTo(-15, -188 + s * 2);
     c.bezierCurveTo(2, -184 - s, 14, -196 + s, 30, -190 + s); c.closePath(); c.fill();
-    if (num) {
-      c.save(); c.translate(37, -168 + s); c.rotate(-0.06);
-      c.fillStyle = '#17306f'; c.strokeStyle = '#d8232a'; c.lineWidth = 3;
-      c.beginPath(); c.rect(-17, -13, 34, 26); c.fill(); c.stroke();
-      c.fillStyle = '#fff'; c.font = '700 20px "Be Vietnam Pro",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(num, 0, 1.5);
-      c.restore();
-    }
     // ách
     c.strokeStyle = '#7a4e2a'; c.lineWidth = 9; c.beginPath(); c.moveTo(52, -118 + s); c.lineTo(72, -137 + s); c.stroke();
   }
@@ -262,8 +270,9 @@
     if (!o.noDriver) { c.beginPath(); c.ellipse(-178, 4, 50, 6, 0, 0, TAU); c.fill(); }
     c.save(); c.translate(24, -17); ox(c, p + 0.9, t.far, t, o.still); c.restore();
     if (!o.noDriver) driver(c, p, t, o.still, o.fallen ? 'sled' : '');
-    pole(c, p, t, o.num, o.still);
+    pole(c, p, t, o.still);
     ox(c, p, t.near, t, o.still);
+    if (o.name) plate(c, 34, -170, o.name, 23, o.mine);
     if (o.wreath) { wreath(c, 80, -84, 30, 40, 0.35); }
   }
 
@@ -452,9 +461,9 @@
 
   // Khung hình chạy vẽ sẵn, để lúc đua chỉ cần dán ảnh
   var FR = 14, BX = 250, BY = 240, BW = 430, BH = 258;
-  function sprites(i, scale, num, fallen) {
+  function sprites(i, scale, fallen) {
     var out = [];
-    for (var f = 0; f < FR; f++) { var a = mk(BW * scale, BH * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(BX, BY); team(c, i, f / FR * TAU, { num: num, fallen: fallen }); out.push(a); }
+    for (var f = 0; f < FR; f++) { var a = mk(BW * scale, BH * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(BX, BY); team(c, i, f / FR * TAU, { fallen: fallen }); out.push(a); }
     return out;
   }
   function drawSprite(c, fr, x, y, k, phase) {
@@ -466,5 +475,5 @@
     var a = mk(170 * scale, 200 * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(85 + 183, 130 + 55); driver(c, 1, TEAMS[i], false, 'man'); return a;
   }
   function drawMan(c, img, x, y, k, rot) { c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(img, -85 * k, -130 * k, 170 * k, 200 * k); c.restore(); }
-  window.Art = { TEAMS: TEAMS, team: team, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
+  window.Art = { TEAMS: TEAMS, plate: plate, shortName: shortName, shortNames: shortNames, team: team, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
 })();

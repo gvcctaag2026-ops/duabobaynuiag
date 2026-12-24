@@ -73,10 +73,10 @@
   function scene(n) { return scenes[n] || (scenes = {}, scenes[n] = A.scene(n, VW, VH, dpr)); }
   function teamK() { return Math.min(VH * 0.0019, VW / 720, 1.15); }
   function sprK() { return Math.max(0.3, Math.min(2, teamK() * 1.12 * dpr)); }
-  function spr(i, fallen) { var k = i + (fallen ? 'f' : ''); if (!sprCache[k]) sprCache[k] = A.sprites(i, sprK(), String(i + 1), fallen); return sprCache[k]; }
+  function spr(i, fallen) { var k = i + (fallen ? 'f' : ''); if (!sprCache[k]) sprCache[k] = A.sprites(i, sprK(), fallen); return sprCache[k]; }
   function manImg(i) { return manCache[i] || (manCache[i] = A.man(i, sprK())); }
 
-  var winTeam = null, race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
+  var winTeam = null, winName = '', race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
   function splash(x, y, k, n) { if (calm) return; for (var i = 0; i < n && parts.length < 160; i++) parts.push({ x: x + (Math.random() - 0.5) * 60 * k, y: y - 4 * k, vx: -(60 + Math.random() * 190) * k, vy: -(70 + Math.random() * 190) * k, r: (1.5 + Math.random() * 4) * k, t: 0, y0: y, c: Math.random() < 0.5 ? '#7a5b41' : (Math.random() < 0.5 ? '#c9b79b' : '#5c422d') }); }
   function drawParts(dt) {
     for (var i = parts.length - 1; i >= 0; i--) {
@@ -136,6 +136,7 @@
     if (mode === 'win') drawWin(dt); else {
       var k = teamK() * 1.5; phase += calm ? 0 : dt * 9;
       A.drawSprite(ctx, spr(me && me.team != null ? me.team : 0), VW >= 900 ? VW * 0.3 : VW * 0.42, VH * 0.88, k, phase);
+      if (me && me.name) A.plate(ctx, (VW >= 900 ? VW * 0.3 : VW * 0.42) + 34 * k, VH * 0.88 - 170 * k, A.shortName(me.name), Math.max(12, 21 * k), true, 0, VW);
     }
     A.drawScene(ctx, scene(sceneNo), scroll, VW, VH, clock, true);
   }
@@ -173,19 +174,18 @@
       }
       if (t.fx) trouble(t, dt, x, y, k); else A.drawSprite(ctx, spr(t.team), x, y, k, stop ? 0 : phase * (1 + t.lane * 0.012) + t.lane * 1.7);
       if (!stop && Math.random() < dt * 26 * (0.4 + Math.min(1.6, sp))) { splash(x + 40 * k, y, k, 1); splash(x - 178 * k, y, k, 2); }
-      if ((t.me || t.label) && x < VW + 100) {
-        var fs = Math.max(11, 13 * k * 1.3), lab = t.label || 'BẠN'; ctx.font = '700 ' + fs + 'px "Be Vietnam Pro",sans-serif'; var w = ctx.measureText(lab).width + 14, bx = Math.max(w / 2 + 4, x - 178 * k), by = y - 158 * k;
-        ctx.fillStyle = t.me || !R.cup ? '#f2b632' : '#fff7e6'; ctx.beginPath(); ctx.moveTo(bx - 7, by); ctx.lineTo(bx + 7, by); ctx.lineTo(bx, by + 8); ctx.fill(); ctx.fillRect(bx - w / 2, by - fs * 1.5, w, fs * 1.5); ctx.fillStyle = '#2b1911'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, bx, by - fs * 0.72);
-      }
+      t.px = x; t.py = y; t.pk = k;
     });
     drawParts(dt); A.drawScene(ctx, scene(R.cfg.id - 1), scroll, VW, VH, clock, true);
+    // Bảng tên vẽ sau cùng để không bị cặp bò khác che
+    R.t.forEach(function (t) { if (t.px < VW + 60 * t.pk) A.plate(ctx, t.px + 34 * t.pk, t.py - 170 * t.pk, t.name, Math.max(11.5, 21 * t.pk), t.me, 0, t.px + 34 * t.pk > VW ? 1e6 : VW); });
     if (R.state === 'sprint' && R.st > 4.6 && !R.over) { R.over = true; R.onEnd(); }
   }
   function drawWin(dt) {
     var k = Math.min(VW / 620, VH / 620, 1.3), y = Math.min(VH * 0.5, VH - 330) , x = VW * 0.5 + 10 * k;
     if (y < 215 * k) k = Math.max(0.5, y / 215);
     ctx.fillStyle = '#b01822'; ctx.fillRect(VW / 2 - 300 * k, y + 2, 600 * k, 20 * k); ctx.fillStyle = '#f2b632'; ctx.fillRect(VW / 2 - 300 * k, y + 2, 600 * k, 4 * k);
-    ctx.save(); ctx.translate(x - 40 * k, y); ctx.scale(k, k); A.team(ctx, winTeam == null ? me.team : winTeam, clock * 1.5, { num: String((winTeam == null ? me.team : winTeam) + 1), still: true, wreath: true }); ctx.restore();
+    ctx.save(); ctx.translate(x - 40 * k, y); ctx.scale(k, k); A.team(ctx, winTeam == null ? me.team : winTeam, clock * 1.5, { name: A.shortName(winName || (me && me.name)), mine: true, still: true, wreath: true }); ctx.restore();
     A.cup(ctx, x + 195 * k, y, k * (calm ? 1 : 1 + Math.sin(clock * 3) * 0.03));
     if (!calm) {
       if (conf.length < 90) conf.push({ x: Math.random() * VW, y: -10, v: 60 + Math.random() * 120, a: Math.random() * 6, c: ['#d8232a', '#f2b632', '#1e9ed8', '#2f9f5a', '#fff'][Math.random() * 5 | 0] });
@@ -205,7 +205,7 @@
     e.textContent = s; e.className = 'cry'; e.style.top = Math.round(VH - e.offsetHeight - 6) + 'px'; void e.offsetWidth; e.className = 'cry on ' + (kind === 'fall' || kind === 'slow' ? 'low' : '');
   }
   function login(msg) {
-    sceneNo = 0; race = null; winTeam = null; Snd.crowd(0); setMode('idle');
+    sceneNo = 0; race = null; winTeam = null; winName = ''; Snd.crowd(0); setMode('idle');
     var cls = param('lop'), kh = +param('khoi') || 0; if (!(kh >= 6 && kh <= 12)) kh = 0;
     show('<form class="card" id="f"><h1 class="brand">Đua bò Tiếng Anh</h1><p class="sub">' + (msg ? esc(msg) : 'Làm bài kiếm tiền, mua bò, rồi đua về đích.') + '</p>' +
       '<label for="n">Họ và tên</label><input type="text" id="n" maxlength="60" autocomplete="name" placeholder="Nguyễn Văn An">' +
@@ -305,10 +305,10 @@
     show('<div class="card wide"><div class="top"><div><h2>Cửa hàng bò</h2><p class="sub">Bò càng đắt chạy càng nhanh. Trả lời đúng và nhanh thì bò rẻ vẫn thắng được.</p></div>' + purse() + '</div><div class="teams">' +
       A.TEAMS.map(function (t, i) {
         var own = Acc.owns(i), can = Acc.money() >= t.price, w = Math.round((t.v - 0.9) / 0.26 * 100);
-        return '<div class="team' + (me.team === i ? ' on' : '') + '"><canvas width="430" height="270"></canvas><b>' + (i + 1) + '. ' + t.name + '</b><span class="spd"><i style="width:' + w + '%"></i></span><span>Tốc độ ' + pct(i) + '</span>' +
+        return '<div class="team' + (me.team === i ? ' on' : '') + '"><canvas width="430" height="270"></canvas><b>' + t.name + '</b><span class="spd"><i style="width:' + w + '%"></i></span><span>Tốc độ ' + pct(i) + '</span>' +
           (me.team === i ? '<button class="btn sm" disabled>Đang dùng</button>' : own ? '<button class="btn sm alt" data-use="' + i + '">Dùng cặp này</button>' : can ? '<button class="btn sm" data-buy="' + i + '">Mua ' + t.price + '$</button>' : '<button class="btn sm no" disabled>' + t.price + '$, thiếu ' + (t.price - Acc.money()) + '$</button>') + '</div>';
       }).join('') + '</div><p class="err" id="e" role="alert"></p><div class="row">' + (me.team != null ? '<button class="btn" id="go">Vào đường đua</button>' : '') + '<button class="btn alt" id="ea">Kiếm thêm tiền</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
-    document.querySelectorAll('.team').forEach(function (b, i) { var c = b.querySelector('canvas').getContext('2d'); c.translate(246, 238); A.team(c, i, 1 + i, { num: String(i + 1) }); });
+    document.querySelectorAll('.team').forEach(function (b, i) { var c = b.querySelector('canvas').getContext('2d'); c.translate(246, 238); A.team(c, i, 1 + i); });
     document.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { me.team = +b.dataset.use; keep(); S.beat(true); shop(); }; });
     var sure = -1; document.querySelectorAll('[data-buy]').forEach(function (b) {
       b.onclick = function () {
@@ -333,9 +333,9 @@
   function start() {
     var R = ROUNDS[me.round], qs = pick(me.grade, R);
     // Đường đua: bò của thí sinh ở làn gần nhất để dễ theo dõi
-    var teams = rivals().map(function (tm, i) { return { team: tm, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
+    var teams = rivals().map(function (tm, i) { return { team: tm, name: A.TEAMS[tm].name, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
     teams[2].plan.forEach(function (p, i) { p.to = Math.max(p.to, teams[0].plan[i].to + LEAD, teams[1].plan[i].to + LEAD); });
-    teams.push({ team: me.team, lane: 3, d: 0, goal: 0, own: 0, debt: 0, me: true });
+    teams.push({ team: me.team, name: A.shortName(me.name), lane: 3, d: 0, goal: 0, own: 0, debt: 0, me: true });
     race = { cfg: R, t: teams, qs: qs, i: 0, right: 0, score: 0, wrong: [], aid: { x2: 1, x3: 1, half: 1 }, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true };
     parts = []; mode = 'race';
     show('<div class="hud"><span class="pill">' + R.name + '</span><span class="pill rank" id="rk" hidden></span><span class="pill" id="sc">0 điểm</span><button class="icon" id="mu">' + muteLabel() + '</button></div><div class="big" id="big"></div><div class="cry" id="cry" aria-hidden="true"></div><div class="panel"><div class="qwrap" id="q"><h2>Chuẩn bị xuất phát</h2><p class="sub">Chọn đáp án bằng cách chạm, hoặc bấm phím A, B, C, D.</p></div></div>', 'race');
@@ -468,7 +468,7 @@
     if (pass) { me.round++; keep(); S.win(); }
     Snd.shout('race'); setMode('idle');
     show('<div class="card"><h2>' + (pass ? 'Bạn vào ' + ROUNDS[me.round].name.toLowerCase().replace('chặng ', '') + '!' : 'Chưa qua ' + C.name.toLowerCase()) + '</h2><p class="sub">Bạn về thứ ' + R.rank + ', đúng ' + R.right + '/' + C.n + ' câu, được ' + R.score + ' điểm.' + (pass ? '' : ' Chặng này cần về ' + (C.place === 2 ? 'nhất hoặc nhì' : 'nhất') + '. Lần sau sẽ có câu hỏi mới.') + '</p><ol class="podium">' +
-      list.map(function (t) { return '<li class="' + (t.me ? 'me' : '') + '"><b>' + t.rank + '</b><span>' + A.TEAMS[t.team].name + (t.me ? ' (bạn)' : '') + '</span></li>'; }).join('') + '</ol>' + rev +
+      list.map(function (t) { return '<li class="' + (t.me ? 'me' : '') + '"><b>' + t.rank + '</b><span>' + (t.me ? esc(me.name) : A.TEAMS[t.team].name) + '</span></li>'; }).join('') + '</ol>' + rev +
       '<div class="row"><button class="btn" id="go">' + (pass ? 'Chạy tiếp chặng sau' : 'Đua lại chặng này') + '</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
     on('#go', start); on('#hm', home);
   }
@@ -510,12 +510,11 @@
       var h = '<h1 class="brand">Siêu cúp khối ' + cup.grade + '</h1><p class="sub">' + (watch ? 'Mã trận ' + cup.code + '. Đang chờ bốn bạn vào chỗ.' : 'Bạn đã vào chỗ. Thầy cô sẽ bấm xuất phát.') + '</p><ul class="rounds">' + cup.players.map(function (p, i) { return '<li class="' + (i === my ? 'now' : p.joined ? 'done' : '') + '"><span>' + esc(p.name) + ', ' + esc(p.cls) + '</span><span>' + (p.joined ? 'Đã vào' : 'Chưa vào') + '</span></li>'; }).join('') + '</ul>';
       if (document.querySelector('.lob')) $('.lob').innerHTML = h; else show('<div class="card lob">' + h + '</div>');
     }
-    function short(n) { return n.trim().split(/\s+/).slice(-2).join(' '); }
     function go() {
-      var p0 = my >= 0 ? cup.players[my] : null, order = [0, 1, 2, 3].filter(function (i) { return i !== my; }); if (my >= 0) order.push(my);
+      var p0 = my >= 0 ? cup.players[my] : null, order = [0, 1, 2, 3].filter(function (i) { return i !== my; }); if (my >= 0) order.push(my); var names = A.shortNames(cup.players); if (watch) Snd.wake();
       if (p0) me = Object.assign({}, me || { round: 0 }, { name: p0.name, cls: p0.cls, grade: cup.grade, team: p0.team });
       R = race = { cfg: CUP, cup: true, qs: qs || [], i: p0 ? p0.n : 0, right: p0 ? p0.right : 0, ms: p0 ? p0.ms : 0, wrong: [], score: 0, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true,
-        t: order.map(function (i, l) { var p = cup.players[i]; return { team: p.team, lane: l, i: i, d: p.right, goal: p.right, me: i === my, label: i === my ? 'BẠN' : short(p.name) }; }) };
+        t: order.map(function (i, l) { var p = cup.players[i]; return { team: p.team, lane: l, i: i, d: p.right, goal: p.right, me: i === my, name: names[i] }; }) };
       R.push = function (n, right, ms) { var last = { n: n, right: right, ms: ms }; R.last = last; send(); };
       R.wait = function () { R.want = 1.1; $('.panel').innerHTML = '<div class="qwrap"><h2>Bạn đã làm xong</h2><p class="sub">Đúng ' + R.right + '/' + CUP.n + ' câu. Chờ các bạn khác về đích.</p></div>'; if (cup.status === 'end') finish(); };
       parts = []; mode = 'race';
@@ -541,7 +540,7 @@
       if (R.state === 'ready') setTimeout(end, 4000); else end();
     }
     function podium() {
-      var l = cup.players.slice().sort(function (a, b) { return a.rank - b.rank; }), w = l[0], won = my >= 0 && cup.players[my].rank === 1; race = null; shout('champ'); winTeam = w.team; sceneNo = 2; setMode('win'); S.win();
+      var l = cup.players.slice().sort(function (a, b) { return a.rank - b.rank; }), w = l[0], won = my >= 0 && cup.players[my].rank === 1; race = null; shout('champ'); winTeam = w.team; winName = w.name; sceneNo = 2; setMode('win'); S.win();
       show('<div class="card win"><h1 class="brand">' + (won ? 'Bạn đoạt siêu cúp!' : 'Siêu cúp khối ' + cup.grade) + '</h1><p class="sub"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="' + (p === cup.players[my] ? 'me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol></div>');
       me = load('me', null);
     }

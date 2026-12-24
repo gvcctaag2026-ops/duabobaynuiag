@@ -27,7 +27,7 @@
     (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; }) : Promise.resolve()).then(function () {
       if (API && !fresh) { $('#conn').hidden = false; $('#conn').innerHTML = '<strong>Google Sheet đang chạy Code.gs cũ.</strong> Tài khoản và tiền của học sinh đang lưu tạm trên từng máy. Thầy dán Code.gs mới vào Apps Script, rồi vào Triển khai, Quản lý các tùy chọn triển khai, bấm bút chì, chọn Phiên bản mới.'; }
       loadAcc(); return loadBank();
-    }).catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
+    }).catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); resumeCup(); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
   }
 
   $('#lf').onsubmit = function (ev) { ev.preventDefault(); pw = $('#pw').value; $('#le').textContent = 'Đang kiểm tra…'; post({ a: 'login' }).then(function () { $('#le').textContent = ''; open(); }).catch(function (e) { $('#le').textContent = e.message; }); };
@@ -101,11 +101,11 @@
     document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
     drawCup(); var l = board(grade), E = $('#rank'); $('#rx').disabled = !l.length; $('#rx').style.opacity = l.length ? 1 : .5;
     if (!l.length) { E.innerHTML = '<div class="note">' + (API ? 'Khối ' + grade + ' chưa có học sinh nào thi đấu.' : OFF) + '</div>'; return; }
-    E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', ' + p.right + '/800 điểm</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
+    E.innerHTML = '<div class="top">' + [1, 0, 2].map(function (i) { var p = l[i]; return p ? '<div class="p' + (i + 1) + '"><canvas width="600" height="' + (i ? 380 : 400) + '" data-t="' + esc(p.team) + '" data-n="' + esc(Art.shortName(p.name)) + '" data-w="' + (i === 0 ? 1 : '') + '"></canvas><div class="step"><b>' + p.no + '</b><strong>' + esc(p.name) + '</strong><span>Lớp ' + esc(p.cls) + '</span><span>' + STAGE[p.stage] + ', ' + p.right + '/800 điểm</span></div></div>' : '<div></div>'; }).join('') + '</div>' +
       '<div class="scroll"><table><tr><th>Hạng</th><th>Họ tên</th><th>Lớp</th><th>Thành tích</th><th>Điểm</th><th>Thời gian</th></tr>' + l.slice(0, 200).map(function (p) { return '<tr><td>' + p.no + '</td><td><strong>' + esc(p.name) + '</strong></td><td>' + esc(p.cls) + '</td><td><span class="tag s' + p.stage + '">' + STAGE[p.stage] + '</span></td><td>' + p.right + '/800</td><td>' + time(p.sec) + '</td></tr>'; }).join('') + '</table></div>';
     E.querySelectorAll('canvas').forEach(function (cv) {
       var t = Art.TEAMS.findIndex(function (x) { return x.name === cv.dataset.t; }), c = cv.getContext('2d'); if (t < 0) t = 0;
-      c.translate(342, cv.height - 18); c.scale(1.36, 1.36); Art.team(c, t, 1, { still: true, num: String(t + 1), wreath: !!cv.dataset.w });
+      c.translate(342, cv.height - 18); c.scale(1.36, 1.36); Art.team(c, t, 1, { still: true, name: cv.dataset.n, mine: !!cv.dataset.w, wreath: !!cv.dataset.w });
     });
   }
   $('#rr').onclick = function () { if (API) loadResults(); };
@@ -120,29 +120,35 @@
     E.innerHTML = '<div class="four">' + [0, 1, 2, 3].map(function (i) { return '<div><canvas width="600" height="380"></canvas><label for="cp' + i + '" class="sr">Bạn thứ ' + (i + 1) + '</label><select id="cp' + i + '">' + l.slice(0, 40).map(function (p, k) { return '<option value="' + k + '"' + (k === i ? ' selected' : '') + '>' + p.no + '. ' + esc(p.name) + ', ' + esc(p.cls) + '</option>'; }).join('') + '</select><small></small></div>'; }).join('') + '</div><p>Game chọn sẵn 4 bạn đầu bảng. Nếu có bạn vắng, thầy đổi sang bạn kế tiếp.</p><div class="row"><button class="btn" id="cm">Mở trận siêu cúp</button></div><p class="err" id="ce" role="alert"></p>';
     function picks() { return [0, 1, 2, 3].map(function (i) { return l[+$('#cp' + i).value]; }); }
     function teams(ps) { var used = {}, out = ps.map(function (p) { var t = Art.TEAMS.findIndex(function (x) { return x.name === p.team; }); if (t < 0 || used[t]) return -1; used[t] = 1; return t; }); return out.map(function (t) { if (t >= 0) return t; for (var k = 0; k < Art.TEAMS.length; k++) if (!used[k]) { used[k] = 1; return k; } }); }
-    function paint() { var ps = picks(), ts = teams(ps); E.querySelectorAll('.four>div').forEach(function (d, i) { var cv = d.querySelector('canvas'), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 600, 380); c.translate(342, 362); c.scale(1.36, 1.36); Art.team(c, ts[i], 1, { still: true, num: String(ts[i] + 1) }); d.querySelector('small').textContent = STAGE[ps[i].stage] + ', ' + ps[i].right + '/800 điểm'; }); }
+    function paint() { var ps = picks(), ts = teams(ps), ns = Art.shortNames(ps); E.querySelectorAll('.four>div').forEach(function (d, i) { var cv = d.querySelector('canvas'), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 600, 380); c.translate(342, 362); c.scale(1.36, 1.36); Art.team(c, ts[i], 1, { still: true, name: ns[i] }); d.querySelector('small').textContent = STAGE[ps[i].stage] + ', ' + ps[i].right + '/800 điểm'; }); }
     E.querySelectorAll('select').forEach(function (x) { x.onchange = paint; }); paint(); if (msg) $('#ce').textContent = msg;
     $('#cm').onclick = function () {
       var ps = picks(), ts = teams(ps); if (new Set(ps).size < 4) { $('#ce').textContent = 'Có bạn được chọn hai lần. Thầy chọn 4 bạn khác nhau.'; return; }
       var pool = bank.filter(function (x) { return x.g === grade && x.r === 3; }); if (pool.length < 15) { $('#ce').textContent = 'Chưa tải xong câu hỏi, thầy thử lại sau vài giây.'; return; }
       for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
       this.disabled = true; $('#ce').textContent = 'Đang mở trận…';
-      post({ a: 'cupCreate', grade: grade, players: ps.map(function (p, i) { return { name: p.name, cls: p.cls, team: ts[i] }; }), qs: pool.slice(0, 15) }).then(function (d) { cup = d.cup; liveCup(); }).catch(function (e) { $('#cm').disabled = false; $('#ce').textContent = e.message; });
+      post({ a: 'cupCreate', grade: grade, players: ps.map(function (p, i) { return { name: p.name, cls: p.cls, team: ts[i] }; }), qs: pool.slice(0, 15) }).then(function (d) { cup = d.cup; try { localStorage.setItem('duabo.adcup', cup.code); } catch (e) { } liveCup(); }).catch(function (e) { $('#cm').disabled = false; $('#ce').textContent = e.message; });
     };
   }
   function cupUrl(w) { var u = new URL('index.html', location.href); u.search = '?cup=' + cup.code + (w ? '&xem=1' : ''); return u.href; }
   function liveCup() {
     $('#cg').textContent = cup.grade;
-    $('#cup').innerHTML = '<div class="live"><div class="qr" id="cq"><b>Mã trận ' + cup.code + '</b><small>' + esc(cupUrl()) + '</small></div><div><ul id="cl"></ul><p id="ct"></p><div class="row"><button class="btn" id="cs">Xuất phát</button><a class="btn alt" target="_blank" rel="noopener" href="' + esc(cupUrl(1)) + '">Mở màn hình chiếu</a><button class="btn alt" id="cx">Kết thúc trận</button></div><p class="err" id="ce" role="alert"></p></div></div>';
+    $('#cup').innerHTML = '<iframe class="tv" id="tv" title="Trực tiếp trận siêu cúp" allow="autoplay; fullscreen" src="' + esc(cupUrl(1)) + '"></iframe><div class="row"><button class="btn alt" id="fs">Chiếu toàn màn hình</button><a class="btn alt" target="_blank" rel="noopener" href="' + esc(cupUrl(1)) + '">Mở ở cửa sổ riêng</a></div><div class="live"><div class="qr" id="cq"><b>Mã trận ' + cup.code + '</b><small>' + esc(cupUrl()) + '</small></div><div><ul id="cl"></ul><p id="ct"></p><div class="row"><button class="btn" id="cs">Xuất phát</button><button class="btn alt" id="cx">Kết thúc trận</button></div><p class="err" id="ce" role="alert"></p></div></div>';
     $('#cq').insertBefore(qrCanvas(cupUrl()), $('#cq').children[1]);
     var act = function (o) { $('#ce').textContent = ''; o.code = cup.code; return post(o).then(function (d) { cup = d.cup; paintCup(); }).catch(function (e) { $('#ce').textContent = e.message; }); };
-    $('#cs').onclick = function () { act({ a: 'cupStart' }); };
+    $('#cs').onclick = function () { $('#tv').scrollIntoView({ block: 'center', behavior: 'smooth' }); act({ a: 'cupStart' }); };
+    $('#fs').onclick = function () { var f = $('#tv'), q = f.requestFullscreen || f.webkitRequestFullscreen; if (q) q.call(f); else window.open(cupUrl(1), '_blank'); };
     var sure = false; $('#cx').onclick = function () {
       if (cup.status === 'run') { if (!sure) { sure = true; this.textContent = 'Bấm lần nữa để kết thúc'; setTimeout(function () { sure = false; if ($('#cx') && cup && cup.status === 'run') $('#cx').textContent = 'Kết thúc trận'; }, 4000); return; } act({ a: 'cupEnd' }); }
-      else { cup = null; clearTimeout(cupT); drawCup(); }
+      else { cup = null; clearTimeout(cupT); try { localStorage.removeItem('duabo.adcup'); } catch (e) { } drawCup(); }
     };
     $('#cl').onclick = function (e) { var i = e.target.dataset.f; if (i) act({ a: 'cupFree', i: +i }); };
     paintCup(); tick();
+  }
+  // Lỡ tải lại trang admin giữa trận thì mở tiếp trận đang dở
+  function resumeCup() {
+    var code = ''; try { code = localStorage.getItem('duabo.adcup') || ''; } catch (e) { } if (!API || !code || cup) return;
+    fetch(API + '?a=cup&code=' + code + '&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) { if (d.ok && d.cup.status !== 'end' && !cup) { cup = d.cup; liveCup(); } }).catch(function () { });
   }
   function paintCup() {
     var run = cup.status === 'run', end = cup.status === 'end', l = cup.players.map(function (p, i) { return { p: p, i: i }; }); if (end) l.sort(function (a, b) { return a.p.rank - b.p.rank; });
