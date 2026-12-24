@@ -164,13 +164,19 @@
   function cupUrl(w) { var u = new URL('index.html', location.href); u.search = '?cup=' + cup.code + (w ? '&xem=1' : ''); return u.href; }
   function liveCup() {
     $('#cg').textContent = cup.grade;
-    $('#cup').innerHTML = '<iframe class="tv" id="tv" title="Trực tiếp trận siêu cúp" allow="autoplay; fullscreen" src="' + esc(cupUrl(1)) + '"></iframe><div class="row"><button class="btn alt" id="fs">Chiếu toàn màn hình</button><a class="btn alt" target="_blank" rel="noopener" href="' + esc(cupUrl(1)) + '">Mở ở cửa sổ riêng</a></div><div class="live"><div class="qr" id="cq"><b>Mã trận ' + cup.code + '</b><small>' + esc(cupUrl()) + '</small></div><div><ul id="cl"></ul><p id="ct"></p><div class="row"><button class="btn" id="cs">Xuất phát</button><button class="btn alt" id="cx">Kết thúc trận</button></div><p class="err" id="ce" role="alert"></p></div></div>';
+    $('#cup').innerHTML = '<div class="stage" id="st"><div class="bar"><p id="ct"></p><div class="row"><button class="btn" id="cs">Xuất phát</button><button class="btn" id="cx">Kết thúc trận</button><button class="btn alt" id="fs">Chiếu toàn màn hình</button><a class="btn alt" target="_blank" rel="noopener" href="' + esc(cupUrl(1)) + '">Mở ở cửa sổ riêng</a></div><div id="ca" role="alertdialog" aria-label="Xác nhận kết thúc trận" hidden><p><strong>Kết thúc trận ngay bây giờ?</strong> Game xếp hạng theo số câu đúng đến lúc này, lưu kết quả và trao cúp. Các bạn không làm tiếp được nữa.</p><div class="row"><button class="btn" id="cy">Kết thúc ngay</button><button class="btn alt" id="cn">Thi tiếp</button></div></div><p class="err" id="ce" role="alert"></p></div><iframe class="tv" id="tv" title="Trực tiếp trận siêu cúp" allow="autoplay" src="' + esc(cupUrl(1)) + '"></iframe></div><div class="live"><div class="qr" id="cq"><b>Mã trận ' + cup.code + '</b><small>' + esc(cupUrl()) + '</small></div><ul id="cl"></ul></div>';
     $('#cq').insertBefore(qrCanvas(cupUrl()), $('#cq').children[1]);
     var act = function (o) { $('#ce').textContent = ''; o.code = cup.code; return post(o).then(function (d) { cup = d.cup; paintCup(); }).catch(function (e) { $('#ce').textContent = e.message; }); };
-    $('#cs').onclick = function () { $('#tv').scrollIntoView({ block: 'center', behavior: 'smooth' }); act({ a: 'cupStart' }); };
-    $('#fs').onclick = function () { var f = $('#tv'), q = f.requestFullscreen || f.webkitRequestFullscreen; if (q) q.call(f); else window.open(cupUrl(1), '_blank'); };
-    var sure = false; $('#cx').onclick = function () {
-      if (cup.status === 'run') { if (!sure) { sure = true; this.textContent = 'Bấm lần nữa để kết thúc'; setTimeout(function () { sure = false; if ($('#cx') && cup && cup.status === 'run') $('#cx').textContent = 'Kết thúc trận'; }, 4000); return; } act({ a: 'cupEnd' }); }
+    $('#cs').onclick = function () { $('#st').scrollIntoView({ behavior: 'smooth' }); act({ a: 'cupStart' }); };
+    $('#fs').onclick = function () {
+      var f = $('#st'), q = f.requestFullscreen || f.webkitRequestFullscreen, x = document.exitFullscreen || document.webkitExitFullscreen;
+      if (document.fullscreenElement || document.webkitFullscreenElement) x.call(document); else if (q) q.call(f); else window.open(cupUrl(1), '_blank');
+    };
+    document.onfullscreenchange = document.onwebkitfullscreenchange = function () { if ($('#fs')) $('#fs').textContent = document.fullscreenElement || document.webkitFullscreenElement ? 'Thu nhỏ lại' : 'Chiếu toàn màn hình'; };
+    $('#cn').onclick = function () { $('#ca').hidden = true; $('#cx').focus(); };
+    $('#cy').onclick = function () { $('#ca').hidden = true; act({ a: 'cupEnd' }); };
+    $('#cx').onclick = function () {
+      if (cup.status === 'run') { $('#ca').hidden = false; $('#cn').focus(); }
       else { cup = null; clearTimeout(cupT); try { localStorage.removeItem('duabo.adcup'); } catch (e) { } drawCup(); }
     };
     $('#cl').onclick = function (e) { var i = e.target.dataset.f; if (i) act({ a: 'cupFree', i: +i }); };
@@ -185,7 +191,7 @@
     var run = cup.status === 'run', end = cup.status === 'end', l = cup.players.map(function (p, i) { return { p: p, i: i }; }); if (end) l.sort(function (a, b) { return a.p.rank - b.p.rank; });
     $('#cl').innerHTML = l.map(function (o) { var p = o.p; return '<li><span>' + (end ? '<strong>' + p.rank + '.</strong> ' : '') + '<strong>' + esc(p.name) + '</strong>, ' + esc(p.cls) + '</span><span>' + (end || run ? 'đúng ' + p.right + ', làm ' + p.n + '/15 câu' : p.joined ? '<span class="good">Đã vào</span>' : 'Chưa vào') + (p.joined && !end ? ' <button data-f="' + o.i + '">Đổi máy</button>' : '') + '</span></li>'; }).join('');
     var n = cup.players.filter(function (p) { return p.joined; }).length; $('#cs').hidden = run || end; $('#cs').disabled = n < 4; $('#cs').style.opacity = n < 4 ? .5 : 1; $('#cs').style.display = run || end ? 'none' : '';
-    $('#ct').textContent = end ? 'Trận đã xong. Kết quả được lưu ở trang tính SieuCup.' : run ? 'Đang thi đấu.' : n < 4 ? 'Đã vào ' + n + '/4 bạn. Đủ 4 bạn thì bấm được Xuất phát.' : 'Đủ 4 bạn, sẵn sàng xuất phát.'; $('#cx').textContent = run ? 'Kết thúc trận' : end ? 'Mở trận khác' : 'Hủy trận';
+    $('#ct').textContent = end ? 'Trận đã xong. Kết quả được lưu ở trang tính SieuCup.' : run ? 'Đang thi đấu.' : n < 4 ? 'Đã vào ' + n + '/4 bạn. Đủ 4 bạn thì bấm được Xuất phát.' : 'Đủ 4 bạn, sẵn sàng xuất phát.'; if (!run) $('#ca').hidden = true; $('#cx').className = run ? 'btn' : 'btn alt'; $('#cx').textContent = run ? 'Kết thúc trận' : end ? 'Mở trận khác' : 'Hủy trận';
   }
   function tick() { clearTimeout(cupT); cupT = setTimeout(function () { if (!cup || cup.status === 'end') return; var code = cup.code; fetch(API + '?a=cup&code=' + code + '&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) { if (cup && cup.code === code && d.ok) { cup = d.cup; paintCup(); } }).catch(function () { }).then(tick); }, 2500); }
 
