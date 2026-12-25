@@ -121,3 +121,4 @@ button.tile:hover:not(:disabled){filter:brightness(1.1)}
 @keyframes cry{0%{opacity:0;transform:translateY(14px) scale(.9)}12%,75%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-10px)}}
 @media(max-width:760px){.tiles{grid-template-columns:repeat(5,1fr)}}
 @media(max-height:480px) and (orientation:landscape){.cry{right:52%}.aid{margin-top:4px}.aid button{min-height:36px}.tiles{grid-template-columns:repeat(10,1fr)}.hud #sc{display:none}}
+.ends{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 18px}input.code{font-size:30px;font-weight:700;letter-spacing:.35em;text-align:center}

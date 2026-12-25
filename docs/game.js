@@ -76,7 +76,7 @@
   function spr(i, fallen) { var k = i + (fallen ? 'f' : ''); if (!sprCache[k]) sprCache[k] = A.sprites(i, sprK(), fallen); return sprCache[k]; }
   function manImg(i) { return manCache[i] || (manCache[i] = A.man(i, sprK())); }
 
-  var winTeam = null, winName = '', cere = null, race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
+  var winTeam = null, winName = '', cere = null, viewer = false, race = null, scroll = 0, phase = 0, parts = [], last = 0, clock = 0, conf = [], lastBeat = 0, beats = 0;
   function splash(x, y, k, n) { if (calm) return; for (var i = 0; i < n && parts.length < 160; i++) parts.push({ x: x + (Math.random() - 0.5) * 60 * k, y: y - 4 * k, vx: -(60 + Math.random() * 190) * k, vy: -(70 + Math.random() * 190) * k, r: (1.5 + Math.random() * 4) * k, t: 0, y0: y, c: Math.random() < 0.5 ? '#7a5b41' : (Math.random() < 0.5 ? '#c9b79b' : '#5c422d') }); }
   function drawParts(dt) {
     for (var i = parts.length - 1; i >= 0; i--) {
@@ -136,7 +136,7 @@
     if (mode === 'win') drawWin(dt); else {
       var k = teamK() * 1.5; phase += calm ? 0 : dt * 9;
       A.drawSprite(ctx, spr(me && me.team != null ? me.team : 0), VW >= 900 ? VW * 0.3 : VW * 0.42, VH * 0.88, k, phase);
-      if (me && me.name) A.plate(ctx, (VW >= 900 ? VW * 0.3 : VW * 0.42) + 34 * k, VH * 0.88 - 170 * k, A.shortName(me.name), Math.max(12, 21 * k), true, 0, VW);
+      if (me && me.name && !viewer) A.plate(ctx, (VW >= 900 ? VW * 0.3 : VW * 0.42) + 34 * k, VH * 0.88 - 170 * k, A.shortName(me.name), Math.max(12, 21 * k), true, 0, VW);
     }
     A.drawScene(ctx, scene(sceneNo), scroll, VW, VH, clock, true);
   }
@@ -249,7 +249,8 @@
     show('<form class="card" id="f"><h1 class="brand">Đua bò Tiếng Anh</h1><p class="sub">' + (msg ? esc(msg) : 'Làm bài kiếm tiền, mua bò, rồi đua về đích.') + '</p>' +
       '<label for="n">Họ và tên</label><input type="text" id="n" maxlength="60" autocomplete="name" placeholder="Nguyễn Văn An">' +
       '<label for="c">' + (kh ? 'Lớp của bạn ở khối ' + kh : 'Lớp') + '</label><input type="text" id="c" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="Ví dụ: ' + (kh || 10) + 'A1">' +
-      '<p class="err" id="e" role="alert"></p><button class="btn full" id="in">Vào chơi</button></form>');
+      '<p class="err" id="e" role="alert"></p><button class="btn full" id="in">Vào chơi</button>' + (window.API_URL ? '<button type="button" class="link" id="sc">Vào trận siêu cúp</button>' : '') + '</form>');
+    on('#sc', function () { cupEnter(login); });
     if (msg && me) $('#n').value = me.name;
     $('#c').value = cls || (kh ? (me && me.grade === kh ? me.cls : String(kh)) : me ? me.cls : '');
     $('#f').onsubmit = function (ev) {
@@ -296,7 +297,8 @@
     show('<div class="card"><div class="top"><div><h2>' + esc(me.name) + '</h2><p class="sub">Lớp ' + esc(me.cls) + '</p></div>' + purse() + '</div>' +
       '<p class="own">' + (has ? 'Đang dùng cặp bò <strong>' + A.TEAMS[me.team].name + '</strong>, tốc độ ' + pct(me.team) + '.' : Acc.money() >= low ? 'Bạn đủ tiền mua bò rồi. Vào cửa hàng chọn một cặp nhé.' : 'Bạn chưa có bò. Làm câu ôn tập để kiếm tiền, cặp rẻ nhất giá ' + low + '$.') + '</p>' +
       '<div class="menu"><button class="btn' + (has ? ' alt' : '') + '" id="ea">Kiếm tiền</button><button class="btn alt" id="sh">Cửa hàng bò</button><button class="btn' + (has ? '' : ' alt') + '" id="go"' + (has ? '' : ' disabled') + '>' + (me.round ? 'Đua tiếp ' + ROUNDS[me.round].name.toLowerCase() : 'Vào đường đua') + '</button></div>' +
-      (Acc.cur.local && window.API_URL ? '<p class="sub">Tài khoản này đang lưu trên máy này.</p>' : '') + '<button class="link" id="new">Người chơi khác</button></div>');
+      (Acc.cur.local && window.API_URL ? '<p class="sub">Tài khoản này đang lưu trên máy này.</p>' : '') + '<div class="ends"><button class="link" id="new">Người chơi khác</button>' + (window.API_URL ? '<button class="link" id="sc">Vào trận siêu cúp</button>' : '') + '</div></div>');
+    on('#sc', function () { cupEnter(home); });
     on('#ea', earnScreen); on('#sh', shop); on('#go', brief); on('#new', function () { me = null; save('me', null); login(); });
     Acc.flush().then(function () { var p = $('.purse'); if (p) p.textContent = Acc.money() + '$'; }).catch(relog);
   }
@@ -516,10 +518,24 @@
   /* ---- siêu cúp: bốn bạn, bốn máy, cùng 15 câu ---- */
   var CUP = { id: 3, name: 'Siêu cúp', n: 15, sec: 40, pts: 50, lost: 1.5, fx: 'wobble' };
   var cupPost = Acc.post;
+  // Máy không quét được mã QR (laptop) thì gõ mã trận 4 số
+  function cupEnter(back) {
+    show('<form class="card" id="cf"><h1 class="brand">Vào trận siêu cúp</h1><p class="sub">Gõ mã trận 4 số đang hiện trên màn hình của thầy cô.</p><label for="cc">Mã trận</label><input type="text" id="cc" class="code" inputmode="numeric" maxlength="4" autocomplete="off"><p class="err" id="e" role="alert"></p><button class="btn full" id="ci">Vào trận</button><button type="button" class="link" id="bk">Quay lại</button></form>');
+    $('#cc').focus(); on('#bk', function () { back(); });
+    $('#cf').onsubmit = function (ev) {
+      ev.preventDefault(); var c = $('#cc').value.replace(/\D/g, ''), er = $('#e'), bt = $('#ci'); if (c.length !== 4) { er.textContent = 'Mã trận gồm đúng 4 chữ số.'; return; }
+      bt.disabled = true; er.textContent = 'Đang tìm trận…';
+      fetch(API_URL + '?a=cup&code=' + c + '&t=' + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.ok) { location.search = '?cup=' + c; return; }
+        if (!$('#ci')) return; bt.disabled = false; er.textContent = d.error;
+      }).catch(function () { bt.disabled = false; er.textContent = 'Mạng yếu, bạn thử lại nhé.'; });
+    };
+  }
+  function leave() { location.href = location.pathname; }
   function cupOpen(code, watch) {
     var key = load('cupkey', '') || Math.random().toString(36).slice(2) + Date.now().toString(36), my = -1, cup = null, quiet = 0, R = null, ended = false, sentN = 0, qs = null;
-    save('cupkey', key); sceneNo = 2; winTeam = null; race = null; setMode('idle');
-    function note(t, sub) { show('<div class="card"><h2>' + t + '</h2><p class="sub" id="cs">' + (sub || '') + '</p></div>'); }
+    save('cupkey', key); viewer = !!watch; sceneNo = 2; winTeam = null; race = null; setMode('idle');
+    function note(t, sub) { show('<div class="card"><h2>' + t + '</h2><p class="sub" id="cs">' + (sub || '') + '</p>' + (watch ? '' : '<button class="link" id="lv">Về màn hình chính</button>') + '</div>'); on('#lv', leave); }
     if (!window.API_URL) return note('Chưa mở được trận siêu cúp', 'Game chưa nối với Google Sheet.');
     note('Siêu cúp', 'Đang tải trận đấu…');
     function poll() {
@@ -547,7 +563,7 @@
       cupPost({ a: 'cupJoin', code: cup.code, i: i, key: key }).then(function (d) { my = i; qs = d.qs; save('cupseat', { code: cup.code, i: i }); got(d.cup); }).catch(function (e) { if (!$('#e')) who(); $('#e').textContent = e.said ? e.message : 'Mạng yếu, bạn bấm lại nhé.'; });
     }
     function lobby() {
-      var h = '<h1 class="brand">Siêu cúp khối ' + cup.grade + '</h1><p class="sub">' + (watch ? 'Mã trận ' + cup.code + '. Đang chờ bốn bạn vào chỗ.' : 'Bạn đã vào chỗ. Thầy cô sẽ bấm xuất phát.') + '</p><ul class="rounds">' + cup.players.map(function (p, i) { return '<li class="' + (i === my ? 'now' : p.joined ? 'done' : '') + '"><span>' + esc(p.name) + ', ' + esc(p.cls) + '</span><span>' + (p.joined ? 'Đã vào' : 'Chưa vào') + '</span></li>'; }).join('') + '</ul>';
+      var h = '<h1 class="brand">Siêu cúp khối ' + cup.grade + '</h1><p class="sub">' + (watch ? 'Mã trận ' + cup.code + '. Laptop thì mở game, bấm Vào trận siêu cúp rồi gõ mã này.' : 'Bạn đã vào chỗ. Thầy cô sẽ bấm xuất phát.') + '</p><ul class="rounds">' + cup.players.map(function (p, i) { return '<li class="' + (i === my ? 'now' : p.joined ? 'done' : '') + '"><span>' + esc(p.name) + ', ' + esc(p.cls) + '</span><span>' + (p.joined ? 'Đã vào' : 'Chưa vào') + '</span></li>'; }).join('') + '</ul>';
       if (document.querySelector('.lob')) $('.lob').innerHTML = h; else show('<div class="card lob">' + h + '</div>');
     }
     function go() {
@@ -581,11 +597,11 @@
     }
     function podium() {
       var l = cup.players.map(function (p, i) { return Object.assign({ me: i === my }, p); }).sort(function (a, b) { return a.rank - b.rank; }), w = l[0]; race = null; winTeam = w.team; winName = w.name; sceneNo = 2; conf = [];
-      show('<div class="card win gala"><h1 class="brand">Lễ trao giải siêu cúp khối ' + cup.grade + '</h1><p class="sub wait" id="ws"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="wait' + (p.me ? ' me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol></div>');
+      show('<div class="card win gala"><h1 class="brand">Lễ trao giải siêu cúp khối ' + cup.grade + '</h1><p class="sub wait" id="ws"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="wait' + (p.me ? ' me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol>' + (watch ? '' : '<button class="link wait" id="lv">Về màn hình chính</button>') + '</div>'); on('#lv', leave);
       cere = { l: l, names: A.shortNames(l), t: 0, next: 4, call: function (q) {
         var li = document.querySelectorAll('.podium li')[q - 1]; if (li) li.classList.remove('wait');
         if (q > 1) { S.drum(); if (!calm) S.cheer(); return; }
-        var s = $('#ws'); if (s) s.classList.remove('wait'); if (w.me) $('.win h1').textContent = 'Bạn đoạt siêu cúp!'; shout('champ'); S.win();
+        var s = $('#ws'); if (s) s.classList.remove('wait'); if ($('#lv')) $('#lv').classList.remove('wait'); if (w.me) $('.win h1').textContent = 'Bạn đoạt siêu cúp!'; shout('champ'); S.win();
       } };
       setMode('win');
       me = load('me', null);
