@@ -204,7 +204,7 @@
   }
   function paintCup() {
     var run = cup.status === 'run', end = cup.status === 'end', l = cup.players.map(function (p, i) { return { p: p, i: i }; }); if (end) l.sort(function (a, b) { return a.p.rank - b.p.rank; });
-    $('#cl').innerHTML = l.map(function (o) { var p = o.p; return '<li><span>' + (end ? '<strong>' + p.rank + '.</strong> ' : '') + '<strong>' + esc(p.name) + '</strong>, ' + esc(p.cls) + '</span><span>' + (end || run ? 'đúng ' + p.right + ', làm ' + p.n + '/15 câu' : p.joined ? '<span class="good">Đã vào</span>' : 'Chưa vào') + (p.joined && !end ? ' <button data-f="' + o.i + '">Đổi máy</button>' : '') + '</span></li>'; }).join('');
+    $('#cl').innerHTML = l.map(function (o) { var p = o.p; return '<li><span>' + (end ? '<strong>' + p.rank + '.</strong> ' : '') + '<strong>' + esc(p.name) + '</strong>, ' + esc(p.cls) + '</span><span>' + (end || run ? 'đúng ' + p.right + ', làm ' + p.n + '/15 câu, ' + (p.ms / 1000).toFixed(1).replace('.', ',') + ' giây' : p.joined ? '<span class="good">Đã vào</span>' : 'Chưa vào') + (p.joined && !end ? ' <button data-f="' + o.i + '">Đổi máy</button>' : '') + '</span></li>'; }).join('');
     var n = cup.players.filter(function (p) { return p.joined; }).length; $('#cs').hidden = run || end; $('#cs').disabled = n < 4; $('#cs').style.opacity = n < 4 ? .5 : 1; $('#cs').style.display = run || end ? 'none' : '';
     $('#ct').textContent = end ? 'Trận đã xong. Kết quả được lưu ở trang tính SieuCup.' : run ? 'Đang thi đấu.' : n < 4 ? 'Đã vào ' + n + '/4 bạn. Đủ 4 bạn thì bấm được Xuất phát.' : 'Đủ 4 bạn, sẵn sàng xuất phát.'; if (!run) $('#ca').hidden = true; $('#cx').className = run ? 'btn' : 'btn alt'; $('#cx').textContent = run ? 'Kết thúc trận' : end ? 'Mở trận khác' : 'Hủy trận';
   }

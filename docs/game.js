@@ -152,7 +152,7 @@
       t.d += (t.goal - t.d) * Math.min(1, dt * 1.6);
       // Siêu cúp, trả lời sai: bò của người chơi tuột ra sau cả đoàn một lúc, rồi mới đuổi lên lại
       if (t.hold > 0) t.hold -= dt;
-      var back = t.hold > 0 && R.state === 'run' ? Math.max(0, t.d - low) + 1.6 : 0; t.lag = (t.lag || 0) + (back - (t.lag || 0)) * Math.min(1, dt * (back ? 3.2 : 1)); t.at = t.d - t.lag;
+      var back = t.hold > 0 && R.state === 'run' ? Math.max(0, t.d - low) + 1.6 : 0; t.lag = (t.lag || 0) + (back - (t.lag || 0)) * Math.min(1, dt * (back ? 3.2 : 1)); if (t.surgeT > 0) t.surgeT -= dt; t.up = (t.up || 0) + ((t.surgeT > 0 ? t.surge : 0) - (t.up || 0)) * Math.min(1, dt * 3); t.at = t.d - t.lag + t.up;
     });
     var ds = R.t.map(function (t) { return t.at; }), mid = (Math.max.apply(0, ds) + Math.min.apply(0, ds)) / 2;
     if (R.state === 'sprint') { // vạch đích gắn với mặt đường, máy quay hãm lại đúng lúc vạch vào chỗ
@@ -398,6 +398,12 @@
       else { b.textContent = 'ĐUA!'; S.beat(true); S.cheer(); my.state = 'run'; my.want = 1.2; if (!my.cup) my.t[2].goal = LEAD; shout('run'); setTimeout(function () { if (race === my && my.state === 'run') { b.textContent = ''; then(); } }, 750); }
     })();
   }
+  function secs(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' giây'; }
+  // Siêu cúp: đúng nhiều hơn đứng trước, bằng nhau thì ai trả lời tốn ít thời gian hơn đứng trước. Phải khớp với cupEnd_ trong Code.gs
+  function ahead(a, b) { return b.right - a.right || (a.n ? 0 : 1) - (b.n ? 0 : 1) || a.ms - b.ms; }
+  // Bằng số câu đúng thì bạn nhanh hơn chạy trước 0,3 câu, đủ để thấy ai nhanh mà không vượt người đúng nhiều hơn
+  function cupLine(R) { R.t.forEach(function (t) { t.goal = t.right + 0.3 * R.t.filter(function (u) { return u.right === t.right && ahead(t, u) < 0; }).length; }); }
+  function burst(t, left) { t.surge = 0.9 * left; t.surgeT = 1 + 1.6 * left; } // trả lời càng nhanh, bò vọt lên càng xa và càng lâu
   function mine() { return race.t.filter(function (t) { return t.me; })[0]; }
   function rankNow() { var m = mine(); return 1 + race.t.filter(function (t) { return !t.me && t.goal > m.goal; }).length; }
   var timer = 0, keyPick = null;
@@ -442,20 +448,22 @@
       bar.style.transform = 'scaleX(' + q + ')'; sec.textContent = Math.ceil(l / 1000) + ' giây'; box.className = 'timer' + (l < 5000 ? ' low' : ''); if (!l) answer(-1);
     }, 100);
   }
+  function praise(left, took) { return left > 0.6 ? 'Đúng và nhanh, ' + secs(took) + '! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi, ' + secs(took) + '.' : 'Đúng, nhưng hơi chậm, ' + secs(took) + '.'; }
   function answer(o) {
     var R = race; if (!R || R.busy || R.gone.indexOf(o) >= 0) return; R.busy = true; clearInterval(timer);
-    var C = R.cfg, ok = o === 0, x = R.x, m = mine(), before = rankNow(), left = Math.max(0, 1 - (performance.now() - R.asked) / C.sec / 1000), lost = 0, head, cry; if (!R.cup) markSeen(x);
+    var C = R.cfg, ok = o === 0, x = R.x, m = mine(), before = rankNow(), took = Math.min(C.sec * 1000, performance.now() - R.asked), left = 1 - took / C.sec / 1000, lost = 0, head, cry; if (!R.cup) markSeen(x);
     if (ok) R.right++; else R.wrong.push({ x: x, o: o });
     if (R.cup) {
-      if (ok) m.goal += 1; else { m.fx = { kind: 'wobble', t: 0, dur: 1.5 }; }
-      R.ms += Math.min(C.sec * 1000, performance.now() - R.asked); R.push(R.i + 1, R.right, Math.round(R.ms));
-      head = ok ? 'Đúng rồi!' : o < 0 ? 'Hết giờ.' : 'Chưa đúng.';
+      R.ms += took; m.n = R.i + 1; m.right = R.right; m.ms = Math.round(R.ms); cupLine(R);
+      if (!ok) m.fx = { kind: 'wobble', t: 0, dur: 1.5 };
+      R.push(R.i + 1, R.right, Math.round(R.ms));
+      head = ok ? praise(left, took) : o < 0 ? 'Hết giờ.' : 'Chưa đúng.';
     } else {
       R.t.forEach(function (t) { if (t.me) return; var p = t.plan[R.i]; t.goal = p.to; if (p.bad && !t.fx) t.fx = { kind: C.id === 1 ? 'wobble' : 'off', t: 0, dur: 1.6 }; });
       var mul = { x2: 2, x3: 3 }[R.use] || 1, extra = 0, v = A.TEAMS[m.team].v, pace = 0.7 + 0.6 * left; // trả lời ngay: 1,3; sát giờ: 0,7
       if (ok) {
         R.score += C.pts; if (R.use === 'half') pace = 1; if (mul > 1) { extra = v * pace * (mul - 1); pace *= mul; R.boost = 1.1 * mul; S.boost(); }
-        m.own += v * pace; head = mul > 1 ? 'Đúng rồi! Bò chạy nhanh gấp ' + (mul === 3 ? 'ba.' : 'đôi.') : R.use === 'half' ? 'Đúng rồi!' : left > 0.6 ? 'Đúng và nhanh! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi!' : 'Đúng, nhưng hơi chậm.';
+        m.own += v * pace; head = mul > 1 ? 'Đúng rồi! Bò chạy nhanh gấp ' + (mul === 3 ? 'ba.' : 'đôi.') : R.use === 'half' ? 'Đúng rồi!' : praise(left, took);
       } else {
         var why = o < 0 ? 'Hết giờ. ' : 'Chưa đúng. ';
         if (R.use === 'half') { m.own += v * 0.3; m.fx = { kind: 'wobble', t: 0, dur: 1.2 }; lost = 1.2; head = why + 'Bò chậm lại, tuột ra sau.'; }
@@ -474,10 +482,11 @@
       $('#sc').textContent = R.score + ' điểm';
     }
     if (ok) S.ok(); else S.no();
+    if (ok && !m.debt) burst(m, left);
     R.want = ok ? (R.use === 'x3' ? 3 : R.use === 'x2' ? 2.4 : 1.2 + 0.6 * left) : 1.7; // sai: cả đoàn vẫn phóng đi, bỏ bò của bạn lại
     var behind = ok ? 0 : Math.max(lost, 2.4); if (R.cup || !m.debt) m.hold = behind;
-    marks(o); var now = rankNow(), ahead = R.t.filter(function (t) { return !t.me && t.goal > m.goal; }).sort(function (a, b) { return a.goal - b.goal; })[0];
-    cry = !ok ? 'fall' : R.i >= R.cfg.n - 2 ? 'near' : now > before || left < 0.25 ? 'slow' : now < before || (ahead && ahead.goal - m.goal < 0.9) ? 'pass' : 'run';
+    marks(o); var now = rankNow(), next = R.t.filter(function (t) { return !t.me && t.goal > m.goal; }).sort(function (a, b) { return a.goal - b.goal; })[0];
+    cry = !ok ? 'fall' : R.i >= R.cfg.n - 2 ? 'near' : now > before || left < 0.25 ? 'slow' : now < before || (next && next.goal - m.goal < 0.9) ? 'pass' : 'run';
     setTimeout(function () { if (race === R && R.busy && R.state === 'run') shout(cry); }, ok ? 250 : 650);
     var rk = $('#rk'); rk.hidden = false; rk.textContent = behind ? 'Tuột lại!' : 'Hạng ' + now;
     if (behind) setTimeout(function () { if (race === R && R.state === 'run' && rk.isConnected) rk.textContent = 'Hạng ' + rankNow(); }, behind * 1000);
@@ -547,7 +556,10 @@
     }
     function got(c) {
       var first = !cup; cup = c;
-      if (R) { R.t.forEach(function (t) { var p = c.players[t.i]; if (!t.me && p) t.goal = Math.max(t.goal, p.right); }); if (R.t.some(function (t) { return t.me; }) && R.i) $('#rk') && R.state === 'run' && ($('#rk').textContent = 'Hạng ' + rankNow()); if (watch) board(); }
+      if (R) { R.t.forEach(function (t) { 
+        var p = c.players[t.i]; if (t.me || !p || p.n <= t.n) return;
+        var left = Math.max(0, 1 - (p.ms - t.ms) / (p.n - t.n) / CUP.sec / 1000); if (p.right > t.right && R.state === 'run') burst(t, left); t.n = p.n; t.right = p.right; t.ms = p.ms;
+      }); cupLine(R); if (R.t.some(function (t) { return t.me; }) && R.i) $('#rk') && R.state === 'run' && ($('#rk').textContent = 'Hạng ' + rankNow()); if (watch) board(); }
       if (c.status === 'end') return finish();
       if (watch) { if (c.status === 'run' && !R) go(); else if (!R) lobby(); return; }
       if (my < 0) { if (first || !document.querySelector('.pickme')) who(); else mark(); return; }
@@ -563,14 +575,15 @@
       cupPost({ a: 'cupJoin', code: cup.code, i: i, key: key }).then(function (d) { my = i; qs = d.qs; save('cupseat', { code: cup.code, i: i }); got(d.cup); }).catch(function (e) { if (!$('#e')) who(); $('#e').textContent = e.said ? e.message : 'Mạng yếu, bạn bấm lại nhé.'; });
     }
     function lobby() {
-      var h = '<h1 class="brand">Siêu cúp khối ' + cup.grade + '</h1><p class="sub">' + (watch ? 'Mã trận ' + cup.code + '. Laptop thì mở game, bấm Vào trận siêu cúp rồi gõ mã này.' : 'Bạn đã vào chỗ. Thầy cô sẽ bấm xuất phát.') + '</p><ul class="rounds">' + cup.players.map(function (p, i) { return '<li class="' + (i === my ? 'now' : p.joined ? 'done' : '') + '"><span>' + esc(p.name) + ', ' + esc(p.cls) + '</span><span>' + (p.joined ? 'Đã vào' : 'Chưa vào') + '</span></li>'; }).join('') + '</ul>';
+      var h = '<h1 class="brand">Siêu cúp khối ' + cup.grade + '</h1><p class="sub">' + (watch ? 'Mã trận ' + cup.code + '. Laptop thì mở game, bấm Vào trận siêu cúp rồi gõ mã này.' : 'Bạn đã vào chỗ. Đúng nhiều câu thì dẫn đầu, bằng nhau thì ai trả lời nhanh hơn xếp trên.') + '</p><ul class="rounds">' + cup.players.map(function (p, i) { return '<li class="' + (i === my ? 'now' : p.joined ? 'done' : '') + '"><span>' + esc(p.name) + ', ' + esc(p.cls) + '</span><span>' + (p.joined ? 'Đã vào' : 'Chưa vào') + '</span></li>'; }).join('') + '</ul>';
       if (document.querySelector('.lob')) $('.lob').innerHTML = h; else show('<div class="card lob">' + h + '</div>');
     }
     function go() {
       var p0 = my >= 0 ? cup.players[my] : null, order = [0, 1, 2, 3].filter(function (i) { return i !== my; }); if (my >= 0) order.push(my); var names = A.shortNames(cup.players); if (watch) Snd.wake();
       if (p0) me = Object.assign({}, me || { round: 0 }, { name: p0.name, cls: p0.cls, grade: cup.grade, team: p0.team });
       R = race = { cfg: CUP, cup: true, qs: qs || [], i: p0 ? p0.n : 0, right: p0 ? p0.right : 0, ms: p0 ? p0.ms : 0, wrong: [], score: 0, state: 'ready', speed: 0, want: 0, t0: Date.now(), busy: true,
-        t: order.map(function (i, l) { var p = cup.players[i]; return { team: p.team, lane: l, i: i, d: p.right, goal: p.right, me: i === my, name: names[i] }; }) };
+        t: order.map(function (i, l) { var p = cup.players[i]; return { team: p.team, lane: l, i: i, n: p.n, right: p.right, ms: p.ms, d: p.right, goal: p.right, me: i === my, name: names[i] }; }) };
+      cupLine(R); R.t.forEach(function (t) { t.d = t.goal; });
       R.push = function (n, right, ms) { var last = { n: n, right: right, ms: ms }; R.last = last; send(); };
       R.wait = function () { R.want = 1.1; $('.panel').innerHTML = '<div class="qwrap"><h2>Bạn đã làm xong</h2><p class="sub">Đúng ' + R.right + '/' + CUP.n + ' câu. Chờ các bạn khác về đích.</p></div>'; if (cup.status === 'end') finish(); };
       parts = []; mode = 'race';
@@ -585,19 +598,19 @@
       cupPost({ a: 'cupPush', code: cup.code, i: my, key: key, n: l.n, right: l.right, ms: l.ms }).then(function (d) { busy = false; sentN = l.n; if (!ended) got(d.cup); send(); }).catch(function (e) { busy = false; if (e.said) { ended = true; race = null; setMode('idle'); return note('Bạn đã rời trận', esc(e.message)); } setTimeout(send, 2500); });
     }
     function board() {
-      if (!R || R.state !== 'run') return; var l = cup.players.map(function (p) { return p; }).sort(function (a, b) { return b.right - a.right || b.n - a.n || a.ms - b.ms; });
-      $('.panel').innerHTML = '<div class="qwrap live">' + l.map(function (p, i) { return '<div class="lv"><b>' + (i + 1) + '</b><span><strong>' + esc(p.name) + '</strong> ' + esc(p.cls) + '</span><i><u style="width:' + p.right / CUP.n * 100 + '%"></u></i><span class="t">' + p.right + ' đúng, ' + p.n + '/' + CUP.n + ' câu</span></div>'; }).join('') + '</div>';
+      if (!R || R.state !== 'run') return; var l = cup.players.map(function (p) { return p; }).sort(ahead);
+      $('.panel').innerHTML = '<div class="qwrap live">' + l.map(function (p, i) { return '<div class="lv"><b>' + (i + 1) + '</b><span><strong>' + esc(p.name) + '</strong> ' + esc(p.cls) + '</span><i><u style="width:' + p.right / CUP.n * 100 + '%"></u></i><span class="t">' + p.right + ' đúng, ' + p.n + '/' + CUP.n + ' câu, ' + secs(p.ms) + '</span></div>'; }).join('') + '</div>';
     }
     function finish() {
       if (ended) return; ended = true; clearInterval(timer);
       if (!R) return podium();
-      R.busy = true; R.i = CUP.n; R.t.forEach(function (t) { var p = cup.players[t.i]; t.goal = p.right; t.rank = p.rank; });
+      R.busy = true; R.i = CUP.n; R.t.forEach(function (t) { var p = cup.players[t.i]; t.n = p.n; t.right = p.right; t.ms = p.ms; t.rank = p.rank; }); cupLine(R);
       $('#big').textContent = ''; var end = function () { R.st = 0; R.v0 = Math.max(R.speed, 1.6); R.state = 'sprint'; R.onEnd = podium; $('.panel').innerHTML = '<div class="qwrap"><h2>Nước rút về đích</h2></div>'; var k = $('#rk'); k.hidden = false; k.textContent = 'Nước rút!'; S.beat(true); };
       if (R.state === 'ready') setTimeout(end, 4000); else end();
     }
     function podium() {
       var l = cup.players.map(function (p, i) { return Object.assign({ me: i === my }, p); }).sort(function (a, b) { return a.rank - b.rank; }), w = l[0]; race = null; winTeam = w.team; winName = w.name; sceneNo = 2; conf = [];
-      show('<div class="card win gala"><h1 class="brand">Lễ trao giải siêu cúp khối ' + cup.grade + '</h1><p class="sub wait" id="ws"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="wait' + (p.me ? ' me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + Math.round(p.ms / 1000) + ' giây</span></li>'; }).join('') + '</ol>' + (watch ? '' : '<button class="link wait" id="lv">Về màn hình chính</button>') + '</div>'); on('#lv', leave);
+      show('<div class="card win gala"><h1 class="brand">Lễ trao giải siêu cúp khối ' + cup.grade + '</h1><p class="sub wait" id="ws"><strong>' + esc(w.name) + '</strong>, lớp ' + esc(w.cls) + ', đoạt siêu cúp cùng cặp bò ' + A.TEAMS[w.team].name + '.</p><ol class="podium">' + l.map(function (p) { return '<li class="wait' + (p.me ? ' me' : '') + '"><b>' + p.rank + '</b><span>' + esc(p.name) + ', ' + esc(p.cls) + ': đúng ' + p.right + '/' + CUP.n + ' câu, ' + secs(p.ms) + '</span></li>'; }).join('') + '</ol>' + (watch ? '' : '<button class="link wait" id="lv">Về màn hình chính</button>') + '</div>'); on('#lv', leave);
       cere = { l: l, names: A.shortNames(l), t: 0, next: 4, call: function (q) {
         var li = document.querySelectorAll('.podium li')[q - 1]; if (li) li.classList.remove('wait');
         if (q > 1) { S.drum(); if (!calm) S.cheer(); return; }

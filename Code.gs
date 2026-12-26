@@ -41,7 +41,7 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
     if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
-    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 4 });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 5 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
   } catch (err) { return fail_(err); }
@@ -280,10 +280,10 @@ function cupPush_(d) {
   if (c.status === 'run' && x.n === c.qs.length && c.players.every(function (_, k) { return cupP_(c.code, k).n === c.qs.length; })) locked_('cup' + c.code, function () { return cupEnd_(c.code); });
   return { ok: true, cup: cupView_(c.code) };
 }
-// Hạng: nhiều câu đúng hơn, rồi làm nhiều câu hơn, rồi nhanh hơn. Chỉ ghi vào Sheet một lần.
+// Hạng: nhiều câu đúng hơn, bằng nhau thì tốn ít thời gian trả lời hơn. Bạn chưa làm câu nào xếp sau. Chỉ ghi vào Sheet một lần.
 function cupEnd_(code) {
   var c = cup_(code); if (c.status !== 'run') return { ok: true, cup: cupView_(c.code) };
-  var l = c.players.map(function (p, i) { var x = cupP_(c.code, i); return { i: i, p: p, x: x }; }).sort(function (a, b) { return b.x.right - a.x.right || b.x.n - a.x.n || a.x.ms - b.x.ms || a.i - b.i; });
+  var l = c.players.map(function (p, i) { var x = cupP_(c.code, i); return { i: i, p: p, x: x }; }).sort(function (a, b) { return b.x.right - a.x.right || (a.x.n ? 0 : 1) - (b.x.n ? 0 : 1) || a.x.ms - b.x.ms || a.i - b.i; });
   c.ranks = []; l.forEach(function (o, k) { c.ranks[o.i] = k + 1; }); c.status = 'end'; cPut_('cup' + c.code, c);
   var s = sheet_(C_SHEET, C_HEAD), at = s.getLastRow() + 1, t = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm');
   s.getRange(at, 1, 4, 9).setNumberFormat('@').setValues(l.map(function (o, k) { return [t, String(c.grade), String(k + 1), safe_(o.p.name, 60), safe_(o.p.cls, 12), String(o.x.right), String(c.qs.length), String(Math.round(o.x.ms / 1000)), c.code]; }));
