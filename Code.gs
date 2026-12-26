@@ -41,7 +41,7 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
     if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
-    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 5 });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 6 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
   } catch (err) { return fail_(err); }
@@ -159,7 +159,7 @@ function resBack_(d) {
 /* ---- TÀI KHOẢN: kiếm tiền bằng câu ôn tập, mua bò ----
    Mỗi câu chỉ trả tiền một lần cho mỗi học sinh. PIN chỉ lưu dạng mã hóa. */
 function accKey_(d) {
-  var n = text_(d.name, 60).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(), c = text_(d.cls, 12).replace(/\s+/g, '').toUpperCase(), g = Number((/^(1[0-2]|[6-9])(?!\d)/.exec(c) || [])[1]);
+  var n = text_(d.name, 60).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(), c = text_(d.cls, 12).replace(/\s+/g, '').toUpperCase(), g = Number((/^(1[0-2]|[3-9])(?!\d)/.exec(c) || [])[1]);
   if (n.length < 2 || !g) throw new Error('Tên hoặc lớp chưa đúng.');
   return { key: n + '|' + c, grade: g, cls: c };
 }

@@ -2,7 +2,7 @@
    Máy chủ đã nối thì lưu trong Google Sheet. Chưa nối hoặc còn bản cũ thì lưu ngay trên máy này. */
 (function () {
   'use strict';
-  var B = window.Bank, A = window.Art, load, save, a = null, ver = null, sending = null;
+  var B = window.Bank, A = window.Art, load, save, a = null, ver = null, num = 0, sending = null;
 
   // Gửi lên máy chủ. Máy chủ bận hoặc mạng chập chờn thì tự gửi lại. Gửi trùng vẫn an toàn vì máy chủ chỉ tính một lần.
   var WAIT = [1500, 3000, 5000, 8000];
@@ -21,7 +21,7 @@
   function server() {
     if (!window.API_URL) return Promise.resolve('local');
     if (ver) return Promise.resolve(ver);
-    return fetch(window.API_URL + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { return (ver = d && d.ver >= 2 ? 'srv' : 'local'); }).catch(function () { return 'off'; });
+    return fetch(window.API_URL + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { num = d && d.ver || 0; return (ver = d && d.ver >= 2 ? 'srv' : 'local'); }).catch(function () { return 'off'; });
   }
   function keyOf(m) { return m.name.normalize('NFC').toLowerCase() + '|' + m.cls; }
   function store() { save('acc:' + a.key, a); }
@@ -64,6 +64,6 @@
   }
   window.Acc = {
     post: post,    init: function (l, s) { load = l; save = s; }, server: server, find: find, open: open, openLocal: openLocal, restore: restore,
-    has: has, money: money, earn: earn, flush: flush, buy: buy, owns: function (i) { return !!a && a.owned.indexOf(A.TEAMS[i].name) >= 0; }, get cur() { return a; }
+    has: has, money: money, earn: earn, flush: flush, buy: buy, owns: function (i) { return !!a && a.owned.indexOf(A.TEAMS[i].name) >= 0; }, get cur() { return a; }, get num() { return num; }
   };
 })();

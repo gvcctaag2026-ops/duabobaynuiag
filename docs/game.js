@@ -237,7 +237,7 @@
   function setMode(m) { mode = m; layout(); }
   function on(s, f) { var e = $(s); if (e) e.onclick = function (ev) { Snd.wake(); f(ev); }; }
   function param(k) { try { return new URLSearchParams(location.search).get(k) || ''; } catch (e) { return ''; } }
-  function gradeOf(c) { var m = /^\s*(?:lớp|lop)?\s*(1[0-2]|[6-9])(?!\d)/i.exec(c); return m ? +m[1] : 0; }
+  var gradeOf = B.gradeOf;
 
   function shout(kind) {
     var s = Snd.shout(kind), e = $('#cry'); if (!e) return;
@@ -245,7 +245,7 @@
   }
   function login(msg) {
     sceneNo = 0; race = null; winTeam = null; winName = ''; cere = null; Snd.crowd(0); setMode('idle');
-    var cls = param('lop'), kh = +param('khoi') || 0; if (!(kh >= 6 && kh <= 12)) kh = 0;
+    var cls = param('lop'), kh = +param('khoi') || 0; if (B.GRADES.indexOf(kh) < 0) kh = 0;
     show('<form class="card" id="f"><h1 class="brand">Đua bò Tiếng Anh</h1><p class="sub">' + (msg ? esc(msg) : 'Làm bài kiếm tiền, mua bò, rồi đua về đích.') + '</p>' +
       '<label for="n">Họ và tên</label><input type="text" id="n" maxlength="60" autocomplete="name" placeholder="Nguyễn Văn An">' +
       '<label for="c">' + (kh ? 'Lớp của bạn ở khối ' + kh : 'Lớp') + '</label><input type="text" id="c" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="Ví dụ: ' + (kh || 10) + 'A1">' +
@@ -257,13 +257,14 @@
       ev.preventDefault(); Snd.wake();
       var n = $('#n').value.replace(/\s+/g, ' ').trim(), c = $('#c').value.replace(/\s+/g, '').toUpperCase().replace(/^(LỚP|LOP)/, ''), g = gradeOf(c), er = $('#e'), bt = $('#in');
       if (n.length < 2) { er.textContent = 'Bạn hãy nhập họ và tên.'; $('#n').focus(); return; }
-      if (!g) { er.textContent = 'Lớp phải bắt đầu bằng số từ 6 đến 12, ví dụ 7A2.'; $('#c').focus(); return; }
+      if (!g) { er.textContent = 'Lớp phải bắt đầu bằng 3, 5 hoặc số từ 6 đến 12, ví dụ 5A2.'; $('#c').focus(); return; }
       if (kh && g !== kh) { er.textContent = 'Mã này dành cho khối ' + kh + '. Lớp phải bắt đầu bằng ' + kh + '.'; $('#c').focus(); return; }
       if (kh && c === String(kh)) { er.textContent = 'Bạn hãy ghi đủ tên lớp, ví dụ ' + kh + 'A1.'; $('#c').focus(); return; }
       var m = { v: 2, name: n, cls: c, grade: g, team: null, round: 0 }; er.textContent = 'Đang mở tài khoản…'; bt.disabled = true;
       Acc.server().then(function (v) {
         if (v === 'local') { Acc.openLocal(m); return enter(m); }
         if (v === 'off') { if (Acc.restore(m) && !Acc.cur.local) return enter(m); throw Object.assign(new Error('Cần có mạng để mở tài khoản lần đầu trên máy này.'), { said: true }); }
+        if (m.grade <= 5 && Acc.num < 6) throw Object.assign(new Error('Lớp 3 và lớp 5 chưa mở được. Thầy cô cần cập nhật Code.gs mới.'), { said: true });
         return Acc.find(m).then(function (d) { pinScreen(m, d); });
       }).catch(function (e) { bt.disabled = false; er.textContent = e.said ? e.message : 'Mạng yếu, bạn thử lại nhé.'; });
     };
@@ -373,7 +374,8 @@
   }
   function muteLabel() { return Snd.mute ? 'Bật tiếng' : 'Tắt tiếng'; }
   function start() {
-    var R = ROUNDS[me.round], qs = pick(me.grade, R);
+    var R = ROUNDS[me.round]; if (me.grade <= 5) R = Object.assign({}, R, { sec: R.sec + 10 }); // học sinh tiểu học đọc chậm hơn nên thêm 10 giây mỗi câu
+    var qs = pick(me.grade, R);
     // Đường đua: bò của thí sinh ở làn gần nhất để dễ theo dõi
     var teams = rivals().map(function (tm, i) { return { team: tm, name: A.TEAMS[tm].name, lane: i, d: 0, goal: 0, plan: plan(R, A.TEAMS[tm].v * R.n * R.rivals[i] * (0.97 + Math.random() * 0.06), i === 2) }; });
     teams[2].plan.forEach(function (p, i) { p.to = Math.max(p.to, teams[0].plan[i].to + LEAD, teams[1].plan[i].to + LEAD); });
@@ -409,6 +411,7 @@
   var timer = 0, keyPick = null;
   function order(x) {
     var lock = x.o.some(function (o) { return /^(all|both|none|neither)\b.*(of|are)|^(both )?[A-D] (and|or) [A-D]\b/i.test(o); });
+    lock = lock || x.o.every(function (o) { return /^[A-D]$/.test(o); }); // câu tìm lỗi: phương án là chữ A đến D thì giữ đúng thứ tự
     return lock ? [0, 1, 2, 3].sort(function (a, b) { return x.o[a] < x.o[b] ? -1 : 1; }) : shuffle([0, 1, 2, 3]);
   }
   function optHtml(x, ord) { return ord.map(function (o, i) { return '<button class="opt" data-o="' + o + '"><b>' + 'ABCD'[i] + '</b><span>' + esc(x.o[o]) + '</span></button>'; }).join(''); }

@@ -1,7 +1,9 @@
 /* Kho câu hỏi dùng chung cho game và trang admin.
-   Một câu: {g: lớp 6-12, r: vòng 1-3, q, o: [đáp án đúng, sai, sai, sai], e: giải thích} */
+   Một câu: {g: lớp 3, 5, 6-12, r: vòng 1-3, q, o: [đáp án đúng, sai, sai, sai], e: giải thích} */
 (function () {
   'use strict';
+  var GRADES = [3, 5, 6, 7, 8, 9, 10, 11, 12]; // các khối có câu hỏi
+  function gradeOf(c) { var m = /^\s*(?:lớp|lop)?\s*(\d+)/i.exec(c), g = m ? +m[1] : 0; return GRADES.indexOf(g) >= 0 ? g : 0; }
   var NEED = { 1: 10, 2: 10, 3: 15 };
   var ROUND = { 1: 'Sơ loại', 2: 'Bán kết', 3: 'Chung kết' };
 
@@ -40,7 +42,7 @@
   function parseRow(row, src) {
     var g = parseInt(norm(row[0]).replace(/^(lop|khoi)\s*/, ''), 10), r = src === 'p' ? levelOf(row[1]) : roundOf(row[1]), errs = [];
     var q = txt(row[2]), o = [row[3], row[4], row[5], row[6]].map(txt), k = txt(row[7]).toUpperCase().replace(/[^A-Z]/g, '');
-    if (!(g >= 6 && g <= 12)) errs.push('Lớp phải từ 6 đến 12');
+    if (GRADES.indexOf(g) < 0) errs.push('Lớp phải là 3, 5 hoặc từ 6 đến 12');
     if (!r) errs.push(src === 'p' ? 'Mức phải là Nhận biết, Hiểu hoặc Vận dụng' : 'Vòng phải là Sơ loại, Bán kết hoặc Chung kết');
     if (!q) errs.push('thiếu câu hỏi');
     if (o.some(function (x) { return !x; })) errs.push('thiếu phương án A, B, C hoặc D');
@@ -58,5 +60,5 @@
     return out;
   }
   function id(x) { var h = 5381, s = x.g + '|' + x.r + '|' + x.q + '|' + x.o[0]; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
-  window.Bank = { NEED: NEED, NEED_P: NEED_P, LEVEL: LEVEL, PAY: PAY, ROUND: ROUND, builtin: builtin, parseRow: parseRow, parseRows: parseRows, count: count, merge: merge, id: id };
+  window.Bank = { GRADES: GRADES, gradeOf: gradeOf, NEED: NEED, NEED_P: NEED_P, LEVEL: LEVEL, PAY: PAY, ROUND: ROUND, builtin: builtin, parseRow: parseRow, parseRows: parseRows, count: count, merge: merge, id: id };
 })();

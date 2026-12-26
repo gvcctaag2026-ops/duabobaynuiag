@@ -12,7 +12,7 @@
 
   function table(list, names) {
     var c = B.count(list), h = '<table><tr><th>Lớp</th>' + [1, 2, 3].map(function (r) { return '<th>' + names[r] + '</th>'; }).join('') + '<th>Tổng</th></tr>';
-    for (var g = 6; g <= 12; g++) { var a = [1, 2, 3].map(function (r) { return c[g + '-' + r] || 0; }); h += '<tr><td>' + g + '</td>' + a.map(function (n) { return '<td>' + n + '</td>'; }).join('') + '<td>' + (a[0] + a[1] + a[2]) + '</td></tr>'; }
+    B.GRADES.forEach(function (g) { var a = [1, 2, 3].map(function (r) { return c[g + '-' + r] || 0; }); h += '<tr><td>' + g + '</td>' + a.map(function (n) { return '<td>' + n + '</td>'; }).join('') + '<td>' + (a[0] + a[1] + a[2]) + '</td></tr>'; });
     return h + '</table>';
   }
   function counts() { $('#cnt').innerHTML = table(bank, B.ROUND); $('#cntp').innerHTML = table(practice, B.LEVEL); }
@@ -133,8 +133,8 @@
   var said = '', UNDO = '<button class="btn alt mini" id="un">Khôi phục lần xóa vừa rồi</button>';
   function giveBack() { this.disabled = true; post({ a: 'resBack', id: undo }).then(function () { undo = null; said = 'Đã khôi phục.'; return loadResults(); }).catch(function (e) { $('#pm').textContent = e.message; }); }
   function drawRank() {
-    if (!grade) { grade = 6; for (var i = 6; i <= 12; i++) if (board(i).length) { grade = i; break; } }
-    $('#gr').innerHTML = [6, 7, 8, 9, 10, 11, 12].map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + (g === grade) + '">Khối ' + g + '</button>'; }).join('');
+    if (!grade) { grade = B.GRADES.filter(function (g) { return board(g).length; })[0] || 6; }
+    $('#gr').innerHTML = B.GRADES.map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + (g === grade) + '">Khối ' + g + '</button>'; }).join('');
     document.querySelectorAll('#gr button').forEach(function (b) { b.onclick = function () { grade = +b.dataset.g; klass = ''; sel = {}; cupSel = null; undo = null; drawRank(); $('#gr [aria-pressed=true]').focus({ preventScroll: true }); }; });
     var cs = classes(grade); if (!cs.some(function (x) { return x.c === klass; })) klass = '';
     $('#gc').innerHTML = cs.length ? [{ c: '', n: 0 }].concat(cs).map(function (x) { return '<button data-c="' + esc(x.c) + '" aria-pressed="' + (x.c === klass) + '">' + (x.c ? esc(x.c) + ' <small>' + x.n + ' bạn</small>' : 'Cả khối') + '</button>'; }).join('') : '';
@@ -242,9 +242,9 @@
   $('#base').value = location.href.replace(/admin\.html.*$/, '');
   $('#mk').onclick = function () {
     var u; try { u = new URL($('#base').value.trim()); if (u.protocol !== 'https:' && u.hostname !== 'localhost') throw 0; } catch (e) { $('#qe').textContent = 'Địa chỉ game phải bắt đầu bằng https://. Thầy đưa game lên mạng trước rồi tạo mã.'; return; }
-    var cl = $('#cls').value.split(/[,;\n]+/).map(function (s) { return s.replace(/\s+/g, '').toUpperCase(); }).filter(Boolean), bad = cl.filter(function (c) { return !/^(1[0-2]|[6-9])(?!\d)/.test(c); });
+    var cl = $('#cls').value.split(/[,;\n]+/).map(function (s) { return s.replace(/\s+/g, '').toUpperCase(); }).filter(Boolean), bad = cl.filter(function (c) { return !B.gradeOf(c); });
     var list = Object.keys(qg).filter(function (g) { return qg[g]; }).map(function (g) { return ['khoi', g, 'Khối ' + g]; }).concat(bad.length ? [] : Array.from(new Set(cl)).map(function (c) { return ['lop', c, 'Lớp ' + c]; }));
-    $('#qrs').innerHTML = ''; $('#qe').textContent = bad.length ? 'Tên lớp chưa đúng: ' + bad.join(', ') + '. Tên lớp bắt đầu bằng số từ 6 đến 12.' : list.length ? '' : 'Thầy chọn ít nhất một khối.'; if (bad.length) return;
+    $('#qrs').innerHTML = ''; $('#qe').textContent = bad.length ? 'Tên lớp chưa đúng: ' + bad.join(', ') + '. Tên lớp bắt đầu bằng 3, 5 hoặc số từ 6 đến 12.' : list.length ? '' : 'Thầy chọn ít nhất một khối.'; if (bad.length) return;
     list.forEach(function (o) {
       var x = new URL(u), e = document.createElement('div'); x.searchParams.set(o[0], o[1]); var cv = qrCanvas(x.href);
       e.className = 'qr'; e.innerHTML = '<b>' + esc(o[2]) + '</b><small>' + esc(x.href) + '</small><button class="btn alt">Tải ảnh PNG</button>'; e.insertBefore(cv, e.children[1]);
@@ -256,7 +256,7 @@
     for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (q.isDark(i, j)) k.fillRect((j + m) * s, (i + m) * s, s, s); return cv;
   }
   var qg = {};
-  function drawQG() { $('#qg').innerHTML = [6, 7, 8, 9, 10, 11, 12].map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + !!qg[g] + '">Khối ' + g + '</button>'; }).join(''); }
+  function drawQG() { $('#qg').innerHTML = B.GRADES.map(function (g) { return '<button data-g="' + g + '" aria-pressed="' + !!qg[g] + '">Khối ' + g + '</button>'; }).join(''); }
   $('#qg').onclick = function (e) { var g = e.target.dataset.g; if (!g) return; qg[g] = !qg[g]; e.target.setAttribute('aria-pressed', qg[g]); if (Object.keys(qg).some(function (x) { return qg[x]; }) || $('#cls').value.trim()) $('#mk').click(); else $('#qrs').innerHTML = ''; };
   drawQG();
   $('#pr').onclick = function () { if (!$('#qrs').children.length) $('#mk').click(); if ($('#qrs').children.length) window.print(); };
