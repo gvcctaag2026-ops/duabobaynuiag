@@ -13,6 +13,7 @@
   // Người chơi dùng trùng cặp bò với đối thủ thì đối thủ đổi sang cặp có giá gần nhất, để không có hai số giống nhau
   var SWAP = { 3: 2, 4: 5, 6: 5 };
   function rivals() { return RIVALS.map(function (t) { return t === me.team ? SWAP[t] : t; }); }
+  var SLOW = 0.4; // còn dưới 40% thời gian mà chưa trả lời thì các cặp bò khác bắt đầu vượt lên
   var LEAD = 0.9, CATCH = 3, FAR = 2.4; // cặp dẫn đầu hơn hai cặp kia ít nhất LEAD; tuột lại FAR và phải đúng CATCH câu mới bằng cả đoàn
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -155,6 +156,7 @@
     if (g === 'run') { m.own += 0.6; R.boost = 1.5; return 'Rương có cỏ thần, bò chạy vượt lên một đoạn!'; }
     R.aid[g]++; return 'Rương có thêm một lượt ' + (g === 'x2' ? 'X2!' : '50:50!');
   }
+  function ahead_(R) { var m = mine(); return R.t.filter(function (t) { return !t.me && t.at > m.at; }); } // các cặp bò đang chạy trước bạn trên màn hình
   function drawRace(dt) {
     var R = race, sp = R.speed; R.speed += (R.want - R.speed) * Math.min(1, dt * 2.2);
     var stop = R.state === 'ready'; Snd.crowd(stop ? 0.5 : R.busy ? 0.75 + sp * 0.25 : 0.3);
@@ -169,6 +171,11 @@
       if (t.hold > 0) t.hold -= dt;
       var back = t.hold > 0 && R.state === 'run' ? Math.max(0, t.d - low) + 1.6 : 0; t.lag = (t.lag || 0) + (back - (t.lag || 0)) * Math.min(1, dt * (back ? 3.2 : 1)); if (t.surgeT > 0) t.surgeT -= dt; t.up = (t.up || 0) + ((t.surgeT > 0 ? t.surge : 0) - (t.up || 0)) * Math.min(1, dt * 3); t.at = t.d - t.lag + t.up;
     });
+    if (!R.cup) { // nghĩ lâu: bò của bạn tuột dần, từng cặp bò khác vượt qua. Còn 10% thời gian thì đã ở sau cùng
+      var M = mine(), late = !R.busy && R.state === 'run' && !M.debt ? Math.max(0, Math.min(1, (SLOW - R.q) / (SLOW - 0.1))) : 0, rest = Math.min.apply(0, R.t.filter(function (t) { return !t.me; }).map(function (t) { return t.at; }));
+      M.slip = (M.slip || 0) + (late * Math.max(0, M.at - rest + 0.7) - (M.slip || 0)) * Math.min(1, dt * (late ? 3 : 1.6)); M.at -= M.slip;
+      if (late) { var ah = ahead_(R).length; if (ah > R.over_) { R.over_ = ah; var rp = $('#rk'); rp.hidden = false; rp.textContent = 'Tụt hạng ' + (ah + 1); if (!R.cried) { R.cried = true; shout('slow'); } } }
+    }
     var ds = R.t.map(function (t) { return t.at; }), mid = (Math.max.apply(0, ds) + Math.min.apply(0, ds)) / 2;
     if (R.state === 'sprint') { // vạch đích gắn với mặt đường, máy quay hãm lại đúng lúc vạch vào chỗ
       finishLine(VW * 0.66 + R.v0 * VH * RUN * 1.1 * Math.pow(Math.max(0, 1 - R.st / 2.2), 2), R.cup || R.cfg.id === 3 ? 'ĐÍCH' : 'HẾT CHẶNG ' + R.cfg.id);
@@ -390,7 +397,7 @@
   function brief() {
     if (me.team == null) return shop();
     var R = ROUNDS[me.round]; sceneNo = me.round; race = null; setMode('idle');
-    show('<div class="card"><h2>Đường đua 30 câu</h2><p class="sub">Ba đối thủ dùng bò ' + rivals().map(function (t) { return A.TEAMS[t].price + '$'; }).join(', ').replace(/, (?=[^,]*$)/, ' và ') + '. Trả lời càng nhanh, bò chạy càng nhanh.</p><ul class="rounds">' +
+    show('<div class="card"><h2>Đường đua 30 câu</h2><p class="sub">Ba đối thủ dùng bò ' + rivals().map(function (t) { return A.TEAMS[t].price + '$'; }).join(', ').replace(/, (?=[^,]*$)/, ' và ') + '. Trả lời càng nhanh, bò chạy càng nhanh. Nghĩ quá lâu thì bị vượt qua.</p><ul class="rounds">' +
       ROUNDS.map(function (r, i) { return '<li class="' + (i === me.round ? 'now' : i < me.round ? 'done' : '') + '"><span>' + r.name + '<small>Câu ' + (i * 10 + 1) + ' đến ' + (i * 10 + 10) + ', mỗi câu ' + r.pts + ' điểm</small></span><span>' + (i < me.round ? 'Đã qua' : r.rule) + '</span></li>'; }).join('') +
       '</ul><ul class="aids"><li><b>X2</b>Đúng thì chạy nhanh gấp đôi, sai thì té và mất thời gian gấp đôi.</li><li><b>X3</b>Chỉ có ở 3 câu cuối. Đúng thì chạy nhanh gấp ba, sai thì té lâu hơn nữa.</li><li><b>50:50</b>Bỏ hai phương án sai. Đúng thì chạy bình thường, sai thì chậm lại.</li><li><b>Lửa</b>Đúng liền 3, 5, 7 câu thì bò bốc lửa, thưởng 10$, 20$, 30$. Sai là mất chuỗi.</li><li><b>Bùn</b>Câu ở vũng bùn chỉ có ' + mudSec(me.grade) + ' giây.</li><li><b>Rương</b>Đúng thì mở được quà bất ngờ.</li></ul><p class="sub">Mỗi chặng có một vũng bùn, một rương và mỗi quyền một lượt. Tiền thưởng trên đường đua tối đa ' + Acc.DAILY + '$ mỗi ngày. Sai một câu là bò tuột lại sau cả đoàn, phải đúng 3 câu mới đuổi kịp. Ở 3 câu cuối chỉ cần đúng 1 câu.</p><div class="row"><button class="btn" id="go">Xuất phát</button><button class="btn alt" id="hm">Về chuồng bò</button></div></div>');
     on('#go', start); on('#hm', home);
@@ -453,7 +460,7 @@
   }
   function ask() {
     var R = race, x = R.qs[R.i], ord = order(x), mud = R.i === R.mud, sec0 = R.sec = mud ? mudSec(me.grade) : R.cfg.sec;
-    R.busy = false; R.asked = performance.now(); R.x = x; R.use = '';
+    R.busy = false; R.asked = performance.now(); R.x = x; R.use = ''; R.q = 1; R.over_ = R.cup ? 0 : ahead_(R).length; R.cried = false;
     $('.panel').innerHTML = '<div class="timer"><i></i></div><div class="qwrap"><div class="meta"><span>' + numOf(R) + '</span><span>' + R.cfg.pts + ' điểm</span><span class="t" id="sec">' + sec0 + ' giây</span></div>' + (mud ? '<p class="trap mud">Vũng bùn: trả lời thật nhanh!</p>' : R.i === R.gift ? '<p class="trap">Rương bí mật: đúng thì mở được quà.</p>' : '') +
       (R.cup ? '' : '<div class="aid"><button id="a2"' + (R.aid.x2 ? '' : ' disabled') + '>X2 tốc độ</button>' + (R.i >= R.cfg.n - CATCH ? '<button id="a3"' + (R.aid.x3 ? '' : ' disabled') + '>X3 tốc độ</button>' : '') + '<button id="a5"' + (R.aid.half ? '' : ' disabled') + '>50:50</button><span id="an"></span></div>') +
       '<p class="q">' + gap(x.q) + '</p><div class="opts">' + optHtml(x, ord) + '</div><div id="fb"></div></div>';
@@ -471,14 +478,14 @@
     var bar = $('.timer i'), box = $('.timer'), sec = $('#sec'), end = performance.now() + sec0 * 1000;
     clearInterval(timer); timer = setInterval(function () {
       if (race !== R) return clearInterval(timer);
-      var l = Math.max(0, end - performance.now()), q = l / sec0 / 1000; R.want = 0.6 + 0.5 * q; // càng nghĩ lâu bò càng chậm lại
+      var l = Math.max(0, end - performance.now()), q = l / sec0 / 1000; R.q = q; R.want = 0.6 + 0.5 * q; // càng nghĩ lâu bò càng chậm lại
       bar.style.transform = 'scaleX(' + q + ')'; sec.textContent = Math.ceil(l / 1000) + ' giây'; box.className = 'timer' + (l < 5000 ? ' low' : ''); if (!l) answer(-1);
     }, 100);
   }
   function praise(left, took) { return left > 0.6 ? 'Đúng và nhanh, ' + secs(took) + '! Bò tăng tốc.' : left > 0.25 ? 'Đúng rồi, ' + secs(took) + '.' : 'Đúng, nhưng hơi chậm, ' + secs(took) + '.'; }
   function answer(o) {
     var R = race; if (!R || R.busy || R.gone.indexOf(o) >= 0) return; R.busy = true; clearInterval(timer);
-    var C = R.cfg, ok = o === 0, x = R.x, m = mine(), before = rankNow(), took = Math.min(R.sec * 1000, performance.now() - R.asked), left = 1 - took / R.sec / 1000, lost = 0, head, cry; if (!R.cup) markSeen(x);
+    var C = R.cfg, ok = o === 0, x = R.x, m = mine(), before = rankNow(), took = Math.min(R.sec * 1000, performance.now() - R.asked), left = 1 - took / R.sec / 1000, lost = 0, head, cry, own0 = 0, late = !R.cup && left < SLOW ? ahead_(R) : []; if (!R.cup) markSeen(x);
     if (ok) R.right++; else R.wrong.push({ x: x, o: o });
     if (R.cup) {
       R.ms += took; m.n = R.i + 1; m.right = R.right; m.ms = Math.round(R.ms); cupLine(R);
@@ -503,7 +510,7 @@
       // own là quãng đường tự chạy được. Sai một câu thì rơi xuống sau cả đoàn, phải đúng đủ CATCH câu mới bằng lại.
       // Nới 3 câu cuối: đến đoạn đó chỉ cần đúng 1 câu là bằng. Đang không bị tuột mà sai câu cuối cùng thì giữ quãng đường đã chạy.
       var pack = [R.t[0].goal, R.t[1].goal], owed = m.debt, togo = C.n - R.i - 1, gift = '';
-      if (R.i === R.gift && R.box) { R.box.done = true; R.box.ok = ok; gift = ok ? ' ' + openChest(R, m) : ' Rương đóng lại.'; }
+      own0 = m.own; if (R.i === R.gift && R.box) { R.box.done = true; R.box.ok = ok; gift = ok ? ' ' + openChest(R, m) : ' Rương đóng lại.'; }
       if (!ok) { if (togo || owed) m.debt = Math.min(CATCH, Math.max(0, togo - CATCH) + 1); if (togo) head += ' Đúng ' + m.debt + ' câu nữa mới đuổi kịp.'; }
       else if (owed) { m.debt--; if (!m.debt) m.own = Math.min(R.t[2].goal + 0.05 + extra, Math.max(m.own, Math.max(pack[0], pack[1]) - 0.1 + extra)); head = 'Đúng rồi! ' + (m.debt ? 'Bò đang đuổi theo, đúng ' + m.debt + ' câu nữa là kịp.' : (extra ? 'X' + mul + ' giúp bò đuổi kịp và vượt lên.' : 'Bò đã đuổi kịp cả đoàn.')); }
       // Chuỗi đúng liên tiếp
@@ -513,10 +520,13 @@
       if (ok && R.i === R.mud) head += ' Bò đã vượt vũng bùn.';
       head += gift; if (ok && gift) S.coin(); var ho = $('#ho'); ho.hidden = R.streak < 2; ho.textContent = 'Chuỗi ' + R.streak; ho.classList.toggle('on', R.streak >= 3);
       m.goal = m.debt ? Math.min(pack[0], pack[1]) - FAR * (ok ? m.debt / CATCH : 1) : m.own;
+      // Đúng nhưng nghĩ quá lâu: đứng sau những cặp vừa vượt qua, cho đến khi trả lời đúng và nhanh hơn. X2, X3, cỏ thần hoặc vừa đuổi kịp đoàn thì không bị.
+      var slow = false; if (ok && !owed && mul === 1 && m.own === own0) late.forEach(function (t) { if (t.goal - 0.15 < m.goal) { m.goal = t.goal - 0.15; slow = true; } });
+      if (slow) head += ' Nghĩ lâu nên bị vượt, câu sau nhanh lên nhé.';
       $('#sc').textContent = R.score + ' điểm';
     }
     if (ok) S.ok(); else S.no();
-    if (ok && !m.debt) burst(m, left);
+    if (ok && !m.debt && !slow) burst(m, left);
     R.want = ok ? (R.use === 'x3' ? 3 : R.use === 'x2' ? 2.4 : 1.2 + 0.6 * left) : 1.7; // sai: cả đoàn vẫn phóng đi, bỏ bò của bạn lại
     var behind = ok ? 0 : Math.max(lost, 2.4); if (R.cup || !m.debt) m.hold = behind;
     marks(o); var now = rankNow(), next = R.t.filter(function (t) { return !t.me && t.goal > m.goal; }).sort(function (a, b) { return a.goal - b.goal; })[0];
