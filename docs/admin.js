@@ -214,7 +214,7 @@
   function shown() { var f = $('#fc').value; return results.filter(function (r) { return !f || r[2] === f; }).slice().reverse(); }
   function cells(r) { return r.slice(0, 11).concat(r[12] || ''); }
   function drawR() { var l = shown(); $('#res').innerHTML = l.length ? '<table><tr>' + RH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + cells(r).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>' : '<p>Chưa có lượt chơi nào.</p>'; }
-  function loadResults() { $('#res').innerHTML = '<p>Đang tải…</p>'; post({ a: 'results' }).then(function (d) { results = d.rows; var v = $('#fc').value; $('#fc').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(results.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#fc').value = v; drawR(); drawRank(); }).catch(function (e) { $('#res').innerHTML = $('#rank').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }); }
+  function loadResults() { $('#res').innerHTML = '<p>Đang tải…</p>'; post({ a: 'results' }).then(function (d) { results = d.rows; var v = $('#fc').value; $('#fc').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(results.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#fc').value = v; listCls(); drawR(); drawRank(); }).catch(function (e) { $('#res').innerHTML = $('#rank').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }); }
   $('#lr').onclick = loadResults; $('#fc').onchange = drawR;
   $('#xr').onclick = function () { dl(Xlsx.write('KetQua', [RH].concat(shown().map(cells)), [18, 26, 9, 8, 14, 12, 13, 13, 8, 12, 10, 8]), 'ket-qua-dua-bo.xlsx'); };
 
@@ -251,12 +251,45 @@
       }).catch(function (e) { tellAcc(e.message, true); });
     };
   }
+  // Danh sách lớp gồm cả lớp chỉ có kết quả mà không còn tài khoản
+  function listCls() { var v = $('#ac').value; $('#ac').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(accs.concat(results).map(function (r) { return r[2]; }))).filter(Boolean).sort(function (a, b) { return a.localeCompare(b, 'vi', { numeric: true }); }).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#ac').value = v; if ($('#ac').selectedIndex < 0) { $('#ac').value = ''; drawAcc(); } clsBtn(); }
+  function clsBtn() { var c = $('#ac').value; $('#ad').textContent = c ? 'Xóa cả lớp ' + c : 'Xóa cả lớp'; }
+  // Làm lần lượt cho từng mục, ba mục cùng lúc. Mục nào lỗi thì thử lại một lần rồi ghi vào bad.
+  function each(l, f, tick) {
+    var i = 0, done = 0, bad = [];
+    function next() { if (i >= l.length) return Promise.resolve(); var x = l[i++]; return f(x).catch(function () { return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return f(x); }); }).catch(function (e) { bad.push(e); }).then(function () { tick(++done); return next(); }); }
+    return Promise.all([next(), next(), next()]).then(function () { return bad; });
+  }
+  function askCls() {
+    var c = $('#ac').value; if (!c) { tellAcc('Thầy chọn lớp cần xóa ở ô Tất cả các lớp trước, rồi bấm lại nút này.', true); return $('#ac').focus(); }
+    if (!canAcc) return tellAcc('Muốn xóa tài khoản, thầy cần dán Code.gs mới vào Apps Script rồi triển khai Phiên bản mới.', true);
+    var l = accs.filter(function (r) { return r[2] === c; }), k = results.filter(function (r) { return r[2] === c; }), P = {}; k.forEach(function (r) { P[r[1]] = 1; }); P = Object.keys(P);
+    tellAcc('').innerHTML = '<span class="ask" role="alertdialog" aria-label="Xác nhận xóa cả lớp"><strong>Xóa cả lớp ' + esc(c) + '?</strong> ' + l.length + ' tài khoản cùng tiền và bò, ' + k.length + ' lượt kết quả của ' + P.length + ' bạn sẽ bị xóa. Các em phải tạo tài khoản mới từ đầu. Lớp khác không bị ảnh hưởng.<span class="row"><button class="btn" id="zy">Xóa cả lớp ' + esc(c) + '</button><button class="btn alt" id="zn">Không xóa</button></span></span>';
+    $('#zn').focus({ preventScroll: true }); $('#zn').onclick = function () { tellAcc(''); };
+    $('#zy').onclick = function () {
+      var ids = [], res = null; lockAcc(true); tellAcc('Đang xóa lớp ' + c + '. Thầy giữ nguyên trang này…');
+      (k.length ? post({ a: 'resDel', grade: k[0][3], people: P.map(function (n) { return { name: n, cls: c }; }) }) : Promise.resolve({})).then(function (d) {
+        res = d.n ? d.id : null;
+        return each(l, function (r) { return post({ a: 'accDel', key: r[0] }).then(function (d) { ids.push(d.id); accs = accs.filter(function (x) { return x[0] !== r[0]; }); }); }, function (n) { tellAcc('Đang xóa lớp ' + c + ': ' + n + ' trong ' + l.length + ' tài khoản. Thầy giữ nguyên trang này…'); });
+      }).then(function (bad) {
+        lockAcc(false); drawAcc(); loadResults();
+        tellAcc('Đã xóa ' + ids.length + ' tài khoản và ' + k.length + ' lượt kết quả của lớp ' + c + '. ' + (bad.length ? 'Còn ' + bad.length + ' tài khoản chưa xóa được (' + bad[0].message + '), thầy bấm Xóa cả lớp lần nữa. ' : ''), bad.length > 0).insertAdjacentHTML('beforeend', '<button class="btn alt mini" id="zb">Khôi phục cả lớp</button>');
+        $('#zb').onclick = function () {
+          lockAcc(true); tellAcc('Đang khôi phục lớp ' + c + '…');
+          (res ? post({ a: 'resBack', id: res }) : Promise.resolve()).then(function () { return each(ids, function (id) { return post({ a: 'accBack', id: id }); }, function (n) { tellAcc('Đang khôi phục lớp ' + c + ': ' + n + ' trong ' + ids.length + ' tài khoản…'); }); }).then(function (bad) {
+            lockAcc(false); loadResults(); loadAcc(); tellAcc(bad.length ? 'Đã khôi phục lớp ' + c + ', trừ ' + bad.length + ' tài khoản. ' + bad[0].message : 'Đã khôi phục cả lớp ' + c + '.', bad.length > 0);
+          }).catch(function (e) { lockAcc(false); tellAcc(e.message, true); });
+        };
+      }).catch(function (e) { lockAcc(false); tellAcc(e.message, true); });
+    };
+  }
+  function lockAcc(on) { document.querySelectorAll('#sacc button, #sacc select').forEach(function (b) { b.disabled = on; }); }
   function loadAcc() {
     if (!API || !fresh) { $('#acc').innerHTML = '<p>Tài khoản sẽ hiện ở đây sau khi Google Sheet chạy Code.gs mới.</p>'; return; }
     $('#acc').innerHTML = '<p>Đang tải…</p>'; $('#ae').textContent = '';
-    post({ a: 'accList' }).then(function (d) { accs = d.rows; var v = $('#ac').value; $('#ac').innerHTML = '<option value="">Tất cả các lớp</option>' + Array.from(new Set(accs.map(function (r) { return r[2]; }))).sort().map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); $('#ac').value = v; drawAcc(); }).catch(function (e) { $('#acc').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
+    post({ a: 'accList' }).then(function (d) { accs = d.rows; listCls(); drawAcc(); }).catch(function (e) { $('#acc').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
   }
-  $('#ar').onclick = loadAcc; $('#ac').onchange = drawAcc;
+  $('#ar').onclick = loadAcc; $('#ac').onchange = function () { clsBtn(); tellAcc(''); drawAcc(); }; $('#ad').onclick = askCls;
   $('#ax').onclick = function () { dl(Xlsx.write('TaiKhoan', [AH].concat(shownAcc().map(accCells)), [26, 9, 9, 13, 40, 12, 10]), 'tai-khoan-dua-bo.xlsx'); };
 
   $('#base').value = location.href.replace(/admin\.html.*$/, '');
