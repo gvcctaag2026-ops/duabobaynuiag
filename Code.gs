@@ -11,6 +11,7 @@ var X_HEAD = R_HEAD.concat(['Mã lần xóa']);
 
 var P_SHEET = 'OnTap', P_OLD = 'OnTap_ban_truoc', P_HEAD = ['Lớp', 'Mức', 'Câu hỏi', 'A', 'B', 'C', 'D', 'Đáp án', 'Giải thích'];
 var A_SHEET = 'TaiKhoan', A_HEAD = ['Mã', 'Họ tên', 'Lớp', 'Khối', 'PIN đã mã hóa', 'Tiền', 'Tổng đã kiếm', 'Bò đã mua', 'Câu đã thưởng', 'Cập nhật'];
+var AX_SHEET = 'TaiKhoan_da_xoa', AX_HEAD = A_HEAD.concat(['Mã lần xóa']);
 // Giá bò phải khớp với docs/art.js
 var GIA_BO = { 'Bạch Ngưu': 100, 'Hỏa Ngưu': 150, 'Ngân Ngưu': 200, 'Song Ngưu': 250, 'Thanh Ngưu': 300, 'Hoa Ngưu': 350, 'Hắc Ngưu': 400, 'Kim Ngưu': 500 };
 var TIEN = { 1: 10, 2: 20, 3: 50 };
@@ -41,7 +42,7 @@ function doGet(e) {
   try {
     if (e && e.parameter && e.parameter.a === 'questions') return out_({ ok: true, rows: rows_(sheet_(Q_SHEET, Q_HEAD), 9) });
     if (e && e.parameter && e.parameter.a === 'practice') return out_({ ok: true, rows: rows_(sheet_(P_SHEET, P_HEAD), 9) });
-    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 6 });
+    if (e && e.parameter && e.parameter.a === 'ver') return out_({ ok: true, ver: 7 });
     if (e && e.parameter && e.parameter.a === 'cup') return out_({ ok: true, cup: cupView_(e.parameter.code) });
     return out_({ ok: true, msg: 'Máy chủ game đua bò đang chạy.' });
   } catch (err) { return fail_(err); }
@@ -60,8 +61,10 @@ function doPost(e) {
     checkPassword_(d.pw);
     if (d.a === 'login') return out_({ ok: true });
     if (d.a === 'save') return out_(save_(d.rows, d.bank === 'p'));
-    if (d.a === 'accList') return out_({ ok: true, rows: rows_(sheet_(A_SHEET, A_HEAD), 10).map(function (r) { r[4] = r[4] ? 'Có' : 'Chưa đặt'; r[8] = String(r[8] ? r[8].split(' ').length : 0); return r; }) });
+    if (d.a === 'accList') return out_({ ok: true, rows: rows_(sheet_(A_SHEET, A_HEAD), 10).filter(function (r) { return r[0]; }).map(function (r) { r[4] = r[4] ? 'Có' : 'Chưa đặt'; r[8] = String(r[8].split(' ').filter(function (x) { return x && !/^bo\d{7}$/.test(x); }).length); return r; }) });
     if (d.a === 'accReset') return out_(accReset_(d));
+    if (d.a === 'accDel') return out_(accDel_(d));
+    if (d.a === 'accBack') return out_(accBack_(d));
     if (d.a === 'results') return out_({ ok: true, rows: rows_(sheet_(R_SHEET, R_HEAD), 13) });
     if (d.a === 'resDel') return out_(resDel_(d));
     if (d.a === 'resBack') return out_(resBack_(d));
@@ -232,6 +235,32 @@ function accReset_(d) {
   return locked_('tk' + d.key, function () {
     var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, String(d.key)); if (!at) throw new Error('Không tìm thấy tài khoản.');
     var a = accRead_(s, at); a.pin = ''; accSave_(s, at, a); CacheService.getScriptCache().remove('pin' + hash_(String(d.key)).slice(0, 30));
+    return { ok: true };
+  });
+}
+// Xóa tài khoản: chép sang trang TaiKhoan_da_xoa rồi để trống dòng cũ.
+// Không rút dòng đó khỏi trang, vì các dòng bên dưới sẽ dồn lên trong lúc em khác đang ghi tiền.
+function accDel_(d) {
+  var key = String(d.key || ''); if (!key) throw new Error('Chưa chọn tài khoản để xóa.');
+  return locked_('tk' + key, function () {
+    var s = sheet_(A_SHEET, A_HEAD), at = accRow_(s, key), id = 'x' + Date.now() + Math.floor(Math.random() * 1000); if (!at) throw new Error('Không tìm thấy tài khoản.');
+    var r = accRead_(s, at).r; r[0] = safe_(r[0], 80); r[1] = safe_(r[1], 60);
+    locked_(AX_SHEET, function () {
+      var x = sheet_(AX_SHEET, AX_HEAD), to = x.getLastRow() + 1; if (x.getMaxRows() < to) x.insertRowsAfter(x.getMaxRows(), 100);
+      x.getRange(to, 1, 1, 11).setNumberFormat('@').setValues([r.concat([id])]);
+    });
+    s.getRange(at, 1, 1, 10).clearContent(); CacheService.getScriptCache().remove('pin' + hash_(key).slice(0, 30));
+    return { ok: true, id: id };
+  });
+}
+function accBack_(d) {
+  var x = sheet_(AX_SHEET, AX_HEAD), r = rows_(x, 11).filter(function (v) { return d.id && v[10] === d.id; })[0]; if (!r) throw new Error('Không tìm thấy tài khoản đã xóa.');
+  return locked_('tk' + r[0], function () {
+    var s = sheet_(A_SHEET, A_HEAD); if (accRow_(s, r[0])) throw new Error('Em này đã tạo tài khoản mới cùng tên và lớp, nên không khôi phục được tài khoản cũ.');
+    s.appendRow([safe_(r[0], 80), safe_(r[1], 60), r[2], r[3], '', '0', '0', '', '', '']);
+    accSave_(s, accRow_(s, r[0]), { pin: r[4], money: Number(r[5]) || 0, earned: Number(r[6]) || 0, owned: r[7] ? r[7].split(', ') : [], paid: r[8] ? r[8].split(' ') : [] });
+    // Bỏ mã lần xóa để không khôi phục hai lần
+    locked_(AX_SHEET, function () { rows_(x, 11).forEach(function (v, i) { if (v[10] === d.id) x.getRange(i + 2, 11, 1, 1).setValues([['Đã khôi phục']]); }); });
     return { ok: true };
   });
 }

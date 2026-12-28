@@ -43,6 +43,13 @@
     if (a.local) { a.paid.push(id); a.money += B.PAY[q.r]; a.earned += B.PAY[q.r]; } else a.wait.push({ id: id, lv: q.r });
     store(); return B.PAY[q.r];
   }
+  // Thưởng trong cuộc đua: mỗi ngày có 15 suất 10$. Mỗi suất là một mã theo ngày nên gửi lại hay đổi máy cũng chỉ tính một lần.
+  var DAILY = 15;
+  function bonus(money) {
+    var d = new Date(), day = Math.floor((d - d.getTimezoneOffset() * 60000) / 864e5), got = 0;
+    for (var i = 0; i < DAILY && got < money; i++) { var id = 'bo' + day + (i < 10 ? '0' : '') + i; if (has(id)) continue; if (a.local) { a.paid.push(id); a.money += 10; a.earned += 10; } else a.wait.push({ id: id, lv: 1 }); got += 10; }
+    if (got) store(); return got;
+  }
   function sync(d, sent) {
     a.money = d.money; a.earned = d.earned; a.owned = d.owned; a.paid = d.paid;
     if (sent) a.wait = a.wait.filter(function (x) { return !sent[x.id]; }); store();
@@ -64,6 +71,6 @@
   }
   window.Acc = {
     post: post,    init: function (l, s) { load = l; save = s; }, server: server, find: find, open: open, openLocal: openLocal, restore: restore,
-    has: has, money: money, earn: earn, flush: flush, buy: buy, owns: function (i) { return !!a && a.owned.indexOf(A.TEAMS[i].name) >= 0; }, get cur() { return a; }, get num() { return num; }
+    has: has, bonus: bonus, DAILY: DAILY * 10, money: money, earn: earn, flush: flush, buy: buy, owns: function (i) { return !!a && a.owned.indexOf(A.TEAMS[i].name) >= 0; }, get cur() { return a; }, get num() { return num; }
   };
 })();

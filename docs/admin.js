@@ -17,14 +17,14 @@
   }
   function counts() { $('#cnt').innerHTML = table(bank, B.ROUND); $('#cntp').innerHTML = table(practice, B.LEVEL); }
   function getRows(a) { return fetch(API + '?a=' + a).then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) throw new Error(d.error); return d.rows || []; }); }
-  var canDel = false, fresh = false; // máy chủ đã có phần tài khoản và ngân hàng ôn tập
+  var canDel = false, canAcc = false, fresh = false; // máy chủ đã có phần tài khoản và ngân hàng ôn tập
   function loadBank() {
     if (!API) { bank = B.builtin(); practice = B.builtin('p'); counts(); return Promise.resolve(); }
     return Promise.all([getRows('questions'), fresh ? getRows('practice') : []]).then(function (l) { bank = B.merge(B.parseRows(l[0])); practice = B.merge(B.parseRows(l[1], 'p'), 'p'); counts(); });
   }
   function open() {
     $('#slog').hidden = true; $('#app').hidden = false;
-    (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; canDel = d.ver >= 3; }) : Promise.resolve()).then(function () {
+    (API ? fetch(API + '?a=ver').then(function (r) { return r.json(); }).then(function (d) { fresh = d.ver >= 2; canDel = d.ver >= 3; canAcc = d.ver >= 7; }) : Promise.resolve()).then(function () {
       if (API && !fresh) { $('#conn').hidden = false; $('#conn').innerHTML = '<strong>Google Sheet đang chạy Code.gs cũ.</strong> Tài khoản và tiền của học sinh đang lưu tạm trên từng máy. Thầy dán Code.gs mới vào Apps Script, rồi vào Triển khai, Quản lý các tùy chọn triển khai, bấm bút chì, chọn Phiên bản mới.'; }
       loadAcc(); return loadBank();
     }).catch(function (e) { $('#cnt').innerHTML = '<p class="bad">Chưa tải được câu hỏi. ' + esc(e.message) + '</p>'; }); resumeCup(); if (API) loadResults(); else { drawRank(); $('#res').innerHTML = '<p>' + OFF + '</p>'; }
@@ -224,11 +224,31 @@
   function accCells(r) { return [r[1], r[2], r[5] + '$', r[6] + '$', r[7] || 'Chưa có', r[8], r[4]]; }
   function drawAcc() {
     var l = shownAcc(), E = $('#acc');
-    E.innerHTML = l.length ? '<table><tr>' + AH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '<th></th></tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + accCells(r).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td><button class="btn alt mini" data-k="' + esc(r[0]) + '">Đặt lại PIN</button></td></tr>'; }).join('') + '</table>' : '<p>Chưa có tài khoản nào.</p>';
+    E.innerHTML = l.length ? '<table><tr>' + AH.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '<th></th></tr>' + l.slice(0, 500).map(function (r) { return '<tr>' + accCells(r).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '<td><button class="btn alt mini" data-k="' + esc(r[0]) + '">Đặt lại PIN</button> <button class="btn alt mini del" data-x="' + esc(r[0]) + '" aria-label="Xóa tài khoản ' + esc(r[1]) + ' ' + esc(r[2]) + '">Xóa</button></td></tr>'; }).join('') + '</table>' : '<p>Chưa có tài khoản nào.</p>';
     var sure = null; E.onclick = function (e) {
-      var b = e.target, k = b.dataset.k; if (!k) return;
+      var b = e.target, k = b.dataset.k; if (b.dataset.x) return askAcc(b.dataset.x); if (!k) return;
       if (sure !== b) { if (sure) sure.textContent = 'Đặt lại PIN'; sure = b; b.textContent = 'Bấm lần nữa'; return; }
       b.disabled = true; post({ a: 'accReset', key: k }).then(function () { accs.forEach(function (r) { if (r[0] === k) r[4] = 'Chưa đặt'; }); drawAcc(); $('#ae').textContent = 'Đã đặt lại. Lần đăng nhập tới, học sinh tự đặt mã PIN mới.'; }).catch(function (x) { b.disabled = false; $('#ae').textContent = x.message; });
+    };
+  }
+  // Xóa tài khoản: hỏi lại một lần, xóa xong vẫn khôi phục được
+  function tellAcc(t, bad) { var E = $('#ae'); E.className = bad ? 'bad' : ''; E.textContent = t; return E; }
+  function askAcc(k) {
+    if (!canAcc) return tellAcc('Muốn xóa tài khoản, thầy cần dán Code.gs mới vào Apps Script rồi triển khai Phiên bản mới.', true).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    var r = accs.filter(function (x) { return x[0] === k; })[0], E = tellAcc('');
+    E.innerHTML = '<span class="ask" role="alertdialog" aria-label="Xác nhận xóa tài khoản"><strong>Xóa tài khoản của ' + esc(r[1]) + ' (' + esc(r[2]) + ')?</strong> Em này đang có ' + esc(r[5]) + '$ và ' + (r[7] ? 'bò ' + esc(r[7]) : 'chưa mua bò') + '. Xóa rồi thì em phải tạo tài khoản mới từ đầu.<label class="also"><input type="checkbox" id="zr"> Xóa luôn kết quả của em trên bảng xếp hạng</label><span class="row"><button class="btn" id="zy">Xóa tài khoản</button><button class="btn alt" id="zn">Không xóa</button></span></span>';
+    E.scrollIntoView({ block: 'center', behavior: 'smooth' }); $('#zn').focus({ preventScroll: true }); $('#zn').onclick = function () { tellAcc(''); };
+    $('#zy').onclick = function () {
+      var rank = $('#zr').checked, who = r[1] + ' (' + r[2] + ')', res = null; this.disabled = true; this.textContent = 'Đang xóa…'; $('#zn').disabled = $('#zr').disabled = true;
+      post({ a: 'accDel', key: k }).then(function (d) {
+        accs = accs.filter(function (x) { return x[0] !== k; }); drawAcc();
+        return (rank ? post({ a: 'resDel', grade: r[3], people: [{ name: r[1], cls: r[2] }] }).then(function (z) { res = z.n ? z.id : null; loadResults(); return ' và kết quả trên bảng xếp hạng'; }, function (e) { return ', nhưng chưa xóa được kết quả trên bảng xếp hạng: ' + e.message; }) : Promise.resolve('')).then(function (more) {
+          tellAcc('Đã xóa tài khoản của ' + who + more + '. ').insertAdjacentHTML('beforeend', '<button class="btn alt mini" id="zb">Khôi phục</button>');
+          $('#zb').onclick = function () {
+            this.disabled = true; post({ a: 'accBack', id: d.id }).then(function () { return res && post({ a: 'resBack', id: res }).then(loadResults); }).then(function () { loadAcc(); tellAcc('Đã khôi phục tài khoản của ' + who + '.'); }).catch(function (e) { tellAcc(e.message, true); });
+          };
+        });
+      }).catch(function (e) { tellAcc(e.message, true); });
     };
   }
   function loadAcc() {

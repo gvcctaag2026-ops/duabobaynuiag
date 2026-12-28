@@ -318,6 +318,38 @@
     c.restore();
   }
 
+  // Lửa trên lưng và dưới chân bò. (x, y) là mặt đất dưới con bò gần, lv 1 đến 3 là độ lớn. front: phần lửa vẽ đè lên bò
+  function flame(c, x, y, w, h, lean) {
+    [['#e0321c', 1], ['#ff8a1c', 0.7], ['#ffe066', 0.4]].forEach(function (f) {
+      var a = w * f[1], b = h * f[1]; c.fillStyle = f[0]; c.beginPath(); c.moveTo(x - a / 2, y); c.quadraticCurveTo(x - a * 0.7, y - b * 0.5, x - lean * f[1], y - b); c.quadraticCurveTo(x + a * 0.6, y - b * 0.45, x + a / 2, y); c.quadraticCurveTo(x, y + a * 0.28, x - a / 2, y); c.fill();
+    });
+  }
+  function fire(c, x, y, k, t, lv, front) {
+    var s = 0.55 + lv * 0.22, i, f; c.save(); c.translate(x, y); c.scale(k, k);
+    if (front) { for (i = 0; i < 4; i++) { f = 0.75 + 0.25 * Math.sin(t * 13 + i * 2.1); flame(c, -92 + i * 46 + (i > 1 ? 26 : 0), 4, 24 * s, 44 * s * f, 20); } }
+    else {
+      var g = c.createRadialGradient(0, -80, 10, 0, -80, 175); g.addColorStop(0, 'rgba(255,190,60,.75)'); g.addColorStop(1, 'rgba(255,120,20,0)'); c.fillStyle = g; c.fillRect(-190, -260, 380, 300);
+      for (i = 0; i < 8; i++) { f = 0.72 + 0.28 * Math.sin(t * 11 + i * 1.7); flame(c, -112 + i * 27, -72, 46 * s, (92 + (i % 3) * 22) * s * f, 34 + 8 * Math.sin(t * 7 + i)); }
+    }
+    c.restore();
+  }
+  function mud(c, x, y, k) {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    c.fillStyle = '#2c1a0e'; c.beginPath(); c.ellipse(0, 0, 150, 24, 0, 0, TAU); c.ellipse(-105, 8, 62, 14, 0, 0, TAU); c.ellipse(112, 7, 66, 15, 0, 0, TAU); c.fill();
+    c.fillStyle = '#4b2e19'; c.beginPath(); c.ellipse(-6, -4, 128, 16, 0, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,240,210,.35)'; c.beginPath(); c.ellipse(-45, -9, 42, 4, 0, 0, TAU); c.ellipse(52, -3, 26, 3, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+  // o từ 0 (đóng) đến 1 (mở)
+  function chest(c, x, y, k, o) {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    if (o > 0) { c.save(); c.globalAlpha = o * 0.8; c.fillStyle = '#ffe98a'; for (var i = -3; i <= 3; i++) { c.save(); c.translate(0, -44); c.rotate(i * 0.32); c.beginPath(); c.moveTo(-5, 0); c.lineTo(-16, -120 * o); c.lineTo(16, -120 * o); c.lineTo(5, 0); c.closePath(); c.fill(); c.restore(); } c.restore(); }
+    c.save(); c.translate(-46, -44); c.rotate(-1.25 * o); c.fillStyle = '#9a5a26'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -12); c.quadraticCurveTo(46, -46, 92, -12); c.lineTo(92, 0); c.closePath(); c.fill(); c.strokeStyle = '#f2b632'; c.lineWidth = 6; c.stroke(); c.restore();
+    if (o > 0.3) { c.fillStyle = '#f2b632'; [-26, -8, 10, 27].forEach(function (q, j) { c.beginPath(); c.arc(q, -46 - (j % 2) * 6, 11, 0, TAU); c.fill(); }); }
+    c.fillStyle = '#7a4218'; c.fillRect(-46, -44, 92, 44); c.strokeStyle = '#f2b632'; c.lineWidth = 6; c.strokeRect(-46, -44, 92, 44); c.fillStyle = '#f2b632'; c.fillRect(-9, -46, 18, 20); c.fillStyle = '#3a1d08'; c.beginPath(); c.arc(0, -36, 4, 0, TAU); c.fill();
+    c.restore();
+  }
+
   var METAL = { gold: ['#b87a10', '#ffe48a', '#f2b632', '#a86a08', '#d99a1c', '#fff0b3', '#c08416'], silver: ['#7f8a94', '#ffffff', '#c9d1d8', '#737d87', '#a9b3bc', '#f4f7f9', '#8f9aa4'], bronze: ['#7c421a', '#f3bd8c', '#cd7f3e', '#6e3813', '#b06a30', '#f7cfa8', '#8a4c20'] };
   function cup(c, x, y, s, metal) {
     var m = METAL[metal || 'gold'];
@@ -504,5 +536,5 @@
     var a = mk(170 * scale, 200 * scale), c = a.getContext('2d'); c.scale(scale, scale); c.translate(85 + 183, 130 + 55); driver(c, 1, TEAMS[i], false, 'man'); return a;
   }
   function drawMan(c, img, x, y, k, rot) { c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(img, -85 * k, -130 * k, 170 * k, 200 * k); c.restore(); }
-  window.Art = { TEAMS: TEAMS, plate: plate, shortName: shortName, shortNames: shortNames, team: team, rider: rider, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
+  window.Art = { TEAMS: TEAMS, plate: plate, shortName: shortName, shortNames: shortNames, team: team, fire: fire, mud: mud, chest: chest, rider: rider, cup: cup, wreath: wreath, scene: scene, drawScene: drawScene, sprites: sprites, drawSprite: drawSprite, man: man, drawMan: drawMan };
 })();
